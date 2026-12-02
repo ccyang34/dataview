@@ -23,6 +23,7 @@ const TOC: TocItem[] = [
     { id: "oil", label: "油脂板块价格对比", group: "榨利与基差" },
     { id: "futures", label: "期货价格走势", group: "榨利与基差" },
     { id: "position", label: "豆油净持仓", group: "榨利与基差" },
+    { id: "main-position", label: "主力持仓(01/05/09)", group: "榨利与基差" },
     { id: "method", label: "计算口径与数据源", group: "年度与口径" },
     { id: "yearly", label: "年度复合对比", group: "年度与口径" },
 ];

@@ -78,6 +78,26 @@ const fmtDate = (dateStr: string) => {
 
 const n0 = (v: number | undefined | null) => v == null || Number.isNaN(v) ? "-" : Math.round(v).toLocaleString();
 
+/** 合约生命周期内缺失日沿用前值；上市前/退市后保持 undefined（避免堆积/交叉时塌到 0 形成尖峰） */
+const ffillInSpan = (raw: (number | undefined)[]): (number | undefined)[] => {
+    const valid = raw.map((v, i) => v != null ? i : -1).filter(i => i >= 0);
+    if (!valid.length) return raw;
+    const first = valid[0], last = valid[valid.length - 1];
+    let carry: number | undefined;
+    return raw.map((v, i) => {
+        if (v != null) { carry = v; return v; }
+        return i >= first && i <= last ? carry : undefined;
+    });
+};
+
+/** 主力合约 = 01/05/09 三个月份循环，其余（03/05/07/11 中的非主力月）不算 */
+const isMainContract = (name: string) => /^Y\d{2}(01|05|09)$/i.test(name);
+/** 按月份固定配色，跨合约滚动时颜色不跳变 */
+const mainContractColor = (name: string) => {
+    const m = name.match(/(01|05|09)$/);
+    return m?.[1] === "01" ? "#3B82F6" : m?.[1] === "05" ? "#F59E0B" : "#10B981";
+};
+
 /** 通用图表卡片：统一标题栏 + 图表区 */
 function ChartCard({ title, accent, extra, children, id }: { title: string; accent: string; extra?: React.ReactNode; children: React.ReactNode; id?: string }) {
     return (
@@ -263,19 +283,6 @@ export function EChartsCrushMargin({
         const spotMap = new Map(data.map(d => [d.date, d.soybeanOilPrice + d.soybeanOilBasis]));
         const names = positionNames;
 
-        // 上游接口在某些交易日只返回部分合约数据（如主力缺失），堆叠时塌到 0 形成垂直尖峰。
-        // 处理：合约生命周期内（首次~末次出现）缺失日沿用前值；上市前/退市后保持 undefined。
-        const ffillInSpan = (raw: (number | undefined)[]): (number | undefined)[] => {
-            const valid = raw.map((v, i) => v != null ? i : -1).filter(i => i >= 0);
-            if (!valid.length) return raw;
-            const first = valid[0], last = valid[valid.length - 1];
-            let carry: number | undefined;
-            return raw.map((v, i) => {
-                if (v != null) { carry = v; return v; }
-                return i >= first && i <= last ? carry : undefined;
-            });
-        };
-
         const series: any[] = names.map((name, i) => {
             const raw = (positionData || []).map(d => {
                 const v = d[name];
@@ -307,6 +314,41 @@ export function EChartsCrushMargin({
             series,
         };
     };
+
+    // ---------- 6. 豆油主力合约持仓（01/05/09 交叉面积，不堆积） ----------
+    const getMainPositionOption = () => {
+        const dates = (positionData || []).map(d => d.date);
+        // 只保留 01/05/09 主力合约；按合约名排序保证 01→05→09 顺序稳定
+        const mains = positionNames.filter(isMainContract).sort();
+        const series: any[] = mains.map((name) => {
+            const color = mainContractColor(name);
+            const raw = (positionData || []).map(d => {
+                const v = d[name];
+                return typeof v === "number" ? v : undefined;
+            });
+            return {
+                name, type: "line", showSymbol: false, smooth: false, connectNulls: false,
+                // 关键：不设 stack，各主力合约面积互相覆盖交叉，而非累加堆积
+                itemStyle: { color },
+                lineStyle: { color, width: 1.6 },
+                areaStyle: { color, opacity: 0.35 },
+                emphasis: { focus: "series" },
+                data: ffillInSpan(raw),
+            };
+        });
+        return {
+            backgroundColor: "transparent", textStyle: { color: t.fg }, tooltip: tooltip(),
+            legend: legend(mains),
+            grid: grid(isMobile ? "2%" : "4%"),
+            xAxis: { type: "category", data: dates, boundaryGap: false,
+                axisLabel: { ...axisLabel, formatter: fmtDate, hideOverlap: true }, axisLine: { lineStyle: { color: t.border } }, axisTick: { show: false } },
+            yAxis: { type: "value", scale: true, axisLabel: { ...axisLabel, formatter: (v: number) => (v / 1000).toFixed(0) + "k" }, splitLine, axisLine: { show: false } },
+            dataZoom,
+            series,
+        };
+    };
+
+    const mainContracts = positionNames.filter(isMainContract).sort();
 
     const onMarginEvents = {
         updateAxisPointer: (p: any) => { if (p?.dataIndex != null && data[p.dataIndex]) setActiveData(data[p.dataIndex]); },
@@ -387,6 +429,19 @@ export function EChartsCrushMargin({
                     </div>
                 </ChartCard>
             </div>
+
+            {/* 6. 豆油主力合约持仓（01/05/09 交叉面积，不堆积）独占整行 */}
+            <ChartCard id="main-position" title="豆油主力合约持仓（01 / 05 / 09）" accent={C.positions[0]}
+                extra={
+                    <span className="text-[10px] text-[var(--muted)]">
+                        {mainContracts.join(" · ")} · 交叉显示（非堆积）· 仅主力月份 01/05/09
+                    </span>
+                }>
+                <div className="h-[260px] sm:h-[320px]">
+                    <ReactECharts option={getMainPositionOption()} style={{ height: "100%", width: "100%" }}
+                        opts={{ renderer: "svg" }} notMerge={true} />
+                </div>
+            </ChartCard>
         </div>
     );
 }
