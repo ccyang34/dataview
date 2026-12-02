@@ -23,6 +23,10 @@ interface FullDashboardProps {
     positionData?: PositionData[];
     positionContracts?: string[];
     oilData?: OilComparisonData[];
+    // 主力合约历史持仓（01/05/09，往前约 6 年）+ 完整豆油价格（作副轴，不受时间筛选影响）
+    mainPositionData?: PositionData[];
+    mainPositionContracts?: string[];
+    fullPriceData?: { date: string; value: number }[];
     title?: string;
 }
 
@@ -119,6 +123,9 @@ export function EChartsCrushMargin({
     positionData,
     positionContracts,
     oilData,
+    mainPositionData,
+    mainPositionContracts,
+    fullPriceData,
     title = "大豆压榨利润分析"
 }: FullDashboardProps) {
     const t = useThemeColors();
@@ -315,40 +322,67 @@ export function EChartsCrushMargin({
         };
     };
 
-    // ---------- 6. 豆油主力合约持仓（01/05/09 交叉面积，不堆积） ----------
+    // ---------- 6. 豆油主力合约持仓（01/05/09 全部历史合约，交叉面积 + 价格副轴） ----------
+    // 同月份不同年份：基色 + 年份越近越深，便于在 20 条线里区分代际
+    const mainLineColor = (name: string): string => {
+        const m = name.match(/^Y(\d{2})(01|05|09)$/i);
+        if (!m) return "#94A3B8";
+        const yy = parseInt(m[1], 10);
+        const month = m[2];
+        const base = month === "01" ? [59, 130, 246] : month === "05" ? [245, 158, 11] : [16, 185, 129];
+        const t01 = Math.max(0, Math.min(1, (yy - 21) / 6));       // 21→0 浅, 27→1 深
+        const k = 0.5 + 0.5 * t01;                                   // 老合约浅一半
+        return `rgb(${base.map(v => Math.round(v * k + 148 * (1 - k))).join(",")})`;
+    };
+
     const getMainPositionOption = () => {
-        const dates = (positionData || []).map(d => d.date);
-        // 只保留 01/05/09 主力合约；按合约名排序保证 01→05→09 顺序稳定
-        const mains = positionNames.filter(isMainContract).sort();
+        const src = mainPositionData && mainPositionData.length ? mainPositionData : positionData;
+        const srcNames = (mainPositionContracts && mainPositionContracts.length ? mainPositionContracts : positionNames);
+        const dates = (src || []).map(d => d.date);
+        // 全部历史主力合约（01/05/09），按交割年+月份排序
+        const mains = srcNames.filter(isMainContract).sort();
         const series: any[] = mains.map((name) => {
-            const color = mainContractColor(name);
-            const raw = (positionData || []).map(d => {
+            const color = mainLineColor(name);
+            const raw = (src || []).map(d => {
                 const v = d[name];
                 return typeof v === "number" ? v : undefined;
             });
             return {
                 name, type: "line", showSymbol: false, smooth: false, connectNulls: false,
-                // 关键：不设 stack，各主力合约面积互相覆盖交叉，而非累加堆积
+                // 关键：不设 stack，各合约面积互相覆盖交叉，而非累加堆积
                 itemStyle: { color },
-                lineStyle: { color, width: 1.6 },
-                areaStyle: { color, opacity: 0.35 },
-                emphasis: { focus: "series" },
+                lineStyle: { color, width: 1 },
+                areaStyle: { color, opacity: 0.16 },
+                emphasis: { focus: "series", lineStyle: { width: 2.4 } },
                 data: ffillInSpan(raw),
             };
         });
+        // 豆油主力价格副轴（全历史，用完整价格数据按日期对齐）
+        const priceMap = new Map((fullPriceData || []).map(p => [p.date, p.value]));
+        series.push({
+            name: "豆油主力价格(右)", type: "line", yAxisIndex: 1, showSymbol: false, symbol: "none",
+            connectNulls: true,
+            data: dates.map(d => priceMap.get(d)),
+            itemStyle: { color: C.spotPrice },
+            lineStyle: { color: C.spotPrice, width: 1.8, type: "dashed", opacity: 0.9 },
+            z: 10,
+        });
         return {
             backgroundColor: "transparent", textStyle: { color: t.fg }, tooltip: tooltip(),
-            legend: legend(mains),
+            legend: { ...legend([...mains, "豆油主力价格(右)"]), type: "scroll" },
             grid: grid(isMobile ? "2%" : "4%"),
             xAxis: { type: "category", data: dates, boundaryGap: false,
                 axisLabel: { ...axisLabel, formatter: fmtDate, hideOverlap: true }, axisLine: { lineStyle: { color: t.border } }, axisTick: { show: false } },
-            yAxis: { type: "value", scale: true, axisLabel: { ...axisLabel, formatter: (v: number) => (v / 1000).toFixed(0) + "k" }, splitLine, axisLine: { show: false } },
+            yAxis: [
+                { type: "value", scale: true, axisLabel: { ...axisLabel, formatter: (v: number) => (v / 1000).toFixed(0) + "k" }, splitLine, axisLine: { show: false } },
+                { type: "value", scale: true, position: "right", axisLabel: { ...axisLabel, color: C.spotPrice, formatter: (v: number) => (v / 1000).toFixed(1) + "k" }, splitLine: { show: false }, axisLine: { show: false } },
+            ],
             dataZoom,
             series,
         };
     };
 
-    const mainContracts = positionNames.filter(isMainContract).sort();
+    const mainContracts = (mainPositionContracts && mainPositionContracts.length ? mainPositionContracts : positionNames).filter(isMainContract).sort();
 
     const onMarginEvents = {
         updateAxisPointer: (p: any) => { if (p?.dataIndex != null && data[p.dataIndex]) setActiveData(data[p.dataIndex]); },
@@ -430,11 +464,11 @@ export function EChartsCrushMargin({
                 </ChartCard>
             </div>
 
-            {/* 6. 豆油主力合约持仓（01/05/09 交叉面积，不堆积）独占整行 */}
-            <ChartCard id="main-position" title="豆油主力合约持仓（01 / 05 / 09）" accent={C.positions[0]}
+            {/* 6. 豆油主力合约持仓（01/05/09 全部历史，交叉面积 + 价格副轴）独占整行 */}
+            <ChartCard id="main-position" title="豆油主力合约持仓 · 历史全览（01 / 05 / 09）" accent={C.positions[0]}
                 extra={
                     <span className="text-[10px] text-[var(--muted)]">
-                        {mainContracts.join(" · ")} · 交叉显示（非堆积）· 仅主力月份 01/05/09
+                        {mainContracts.length} 个主力合约 · 交叉显示（非堆积）· 虚线为豆油主力价格(右轴)
                     </span>
                 }>
                 <div className="h-[260px] sm:h-[320px]">

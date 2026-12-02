@@ -32,6 +32,8 @@ export default function AnalysisPage() {
     const [rawData, setRawData] = useState<CrushMarginData[]>([]);
     const [positionData, setPositionData] = useState<PositionData[]>([]);
     const [positionContracts, setPositionContracts] = useState<string[]>([]);
+    const [mainPositionData, setMainPositionData] = useState<PositionData[]>([]);
+    const [mainPositionContracts, setMainPositionContracts] = useState<string[]>([]);
     const [oilData, setOilData] = useState<OilComparisonData[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -41,9 +43,10 @@ export default function AnalysisPage() {
         setLoading(true);
         setError("");
         try {
-            const [marginRes, positionRes, oilRes] = await Promise.all([
+            const [marginRes, positionRes, mainPosRes, oilRes] = await Promise.all([
                 fetch("/api/crush-margin"),
                 fetch("/api/position"),
+                fetch("/api/position?scope=history&type=Y"),
                 fetch("/api/oil-comparison"),
             ]);
 
@@ -60,6 +63,13 @@ export default function AnalysisPage() {
                 if (positionJson.success) {
                     setPositionData(positionJson.data || []);
                     setPositionContracts(positionJson.meta?.contracts || []);
+                }
+            }
+            if (mainPosRes.ok) {
+                const mainJson = await mainPosRes.json();
+                if (mainJson.success) {
+                    setMainPositionData(mainJson.data || []);
+                    setMainPositionContracts(mainJson.meta?.contracts || []);
                 }
             }
             if (oilRes.ok) {
@@ -92,6 +102,9 @@ export default function AnalysisPage() {
             date: d.date,
             value: key === "grossMargin" ? d.grossMargin : key === "oilSpot" ? d.soybeanOilPrice + d.soybeanOilBasis : d.soybeanOilBasis,
         }));
+
+    // 豆油主力价格副轴用完整历史价格（不受时间筛选影响，否则全历史持仓图只剩近段价格）
+    const fullPriceData = rawData.map(d => ({ date: d.date, value: d.soybeanOilPrice }));
 
     const latestDate = rawData.length ? rawData[rawData.length - 1].date : "-";
 
@@ -161,6 +174,9 @@ export default function AnalysisPage() {
                         positionData={filteredPositionData}
                         positionContracts={positionContracts}
                         oilData={filteredOilData}
+                        mainPositionData={mainPositionData}
+                        mainPositionContracts={mainPositionContracts}
+                        fullPriceData={fullPriceData}
                         title={periodLabel}
                     />
 

@@ -12,21 +12,34 @@ interface PositionAPIResponse {
     };
 }
 
-/** 生成候选合约：当前年 ±2 年的 01/03/05/07/09/11 月合约 */
-function buildCandidates(): string[] {
+/**
+ * 生成候选合约。
+ * - recent（默认，供原「豆油净持仓」堆积图）：当前年 ±2 年的 01/03/05/07/09/11，后续取最新 5 个。
+ * - history（供「主力持仓 01/05/09」交叉面积图）：往前约 6 年交割年的 01/05/09 主力合约，全部返回。
+ *   type 参数化（Y/P/M）为后续豆油/棕榈/豆粕切换预留。
+ */
+function buildCandidates(scope: "recent" | "history" = "recent", type = "Y"): string[] {
     const now = new Date();
     const year = now.getFullYear();
-    const months = ["01", "03", "05", "07", "09", "11"];
+    const prefix = type.toLowerCase();
     const out: string[] = [];
+    if (scope === "history") {
+        // 交割年往前 5 年（含当前，另含 +1），01/05/09 三个主力月；数据实际从 2020 年起
+        for (let y = year - 5; y <= year + 1; y++) {
+            for (const m of ["01", "05", "09"]) out.push(`${prefix}${String(y).slice(2)}${m}`);
+        }
+        return out;
+    }
+    const months = ["01", "03", "05", "07", "09", "11"];
     for (let y = year - 2; y <= year + 1; y++) {
-        for (const m of months) out.push(`y${String(y).slice(2)}${m}`);
+        for (const m of months) out.push(`${prefix}${String(y).slice(2)}${m}`);
     }
     return out;
 }
 
-async function fetchPositionFromAPI(contract: string): Promise<{ contract: string; dates: string[]; positions: number[]; lastDate: string } | null> {
+async function fetchPositionFromAPI(contract: string, type = "Y"): Promise<{ contract: string; dates: string[]; positions: number[]; lastDate: string } | null> {
     const timestamp = Date.now();
-    const url = `https://www.jiaoyifamen.com/tools/api//position/interest-process?t=${timestamp}&type=Y&instrument=${contract}&seat=%E4%B8%AD%E7%B2%AE%E6%9C%9F%E8%B4%A7`;
+    const url = `https://www.jiaoyifamen.com/tools/api//position/interest-process?t=${timestamp}&type=${encodeURIComponent(type)}&instrument=${contract}&seat=%E4%B8%AD%E7%B2%AE%E6%9C%9F%E8%B4%A7`;
 
     try {
         const response = await fetch(url, {
@@ -50,16 +63,21 @@ async function fetchPositionFromAPI(contract: string): Promise<{ contract: strin
     }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
+        const url = new URL(request.url);
+        const scope: "recent" | "history" = url.searchParams.get("scope") === "history" ? "history" : "recent";
+        const type = (url.searchParams.get("type") || "Y").toUpperCase();
+
         // 并发探测所有候选合约
-        const results = (await Promise.all(buildCandidates().map(fetchPositionFromAPI))).filter(Boolean) as {
+        const candidates = buildCandidates(scope, type);
+        const results = (await Promise.all(candidates.map(c => fetchPositionFromAPI(c, type)))).filter(Boolean) as {
             contract: string; dates: string[]; positions: number[]; lastDate: string
         }[];
 
-        // 按最后数据日期降序，取最新的 5 个（跟随主力滚动，不再写死合约）
+        // recent：按最后数据日期降序取最新 5 个（跟随主力滚动）；history：全部保留
         results.sort((a, b) => b.lastDate.localeCompare(a.lastDate));
-        const active = results.slice(0, 5);
+        const active = scope === "history" ? results : results.slice(0, 5);
         const contracts = active.map(r => r.contract.toUpperCase());
         if (contracts.length === 0) throw new Error("No active contracts found");
 
@@ -91,6 +109,9 @@ export async function GET() {
             meta: {
                 count: positionData.length,
                 contracts,
+                scope,
+                type,
+                earliestDate: sortedDates[0] || null,
                 latestDate: sortedDates[sortedDates.length - 1] || null,
                 updatedAt: new Date().toISOString()
             }
