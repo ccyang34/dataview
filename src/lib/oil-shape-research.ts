@@ -271,6 +271,59 @@ export interface OiDecline {
   note: string;
 }
 
+/** 持仓变化与价格的相关性 */
+export interface OiCorrStat {
+  n: number;
+  rhoMean: number | null;
+  rhoMed: number | null;
+  posShare: number | null;
+  strongShare: number | null;
+  negShare: number | null;
+}
+export interface OiCorrPhaseCell {
+  n: number;
+  rhoMean: number | null;
+  posShare: number | null;
+}
+export interface OiCorrPhase {
+  inc: OiCorrPhaseCell;
+  dec: OiCorrPhaseCell;
+}
+export interface OiCorrBucket {
+  label: string;
+  soy: { n: number; avg: number | null };
+  palm: { n: number; avg: number | null };
+}
+export interface OiCorrQuadrant {
+  n: number;
+  upInc: number;
+  upDec: number;
+  dnInc: number;
+  dnDec: number;
+  upIncShare: number;
+  dnIncShare: number;
+}
+export interface OiCorrContract {
+  sym: string;
+  oil: string;
+  ct: string;
+  year: number;
+  partial: boolean;
+  n: number;
+  rho: number | null;
+}
+export interface OiCorr {
+  sample: { contracts: number; days: number; soy: number; palm: number };
+  daily: Record<string, OiCorrStat>;
+  perContract: OiCorrContract[];
+  phase: Record<string, OiCorrPhase>;
+  lead: { k: number; soy: number | null; palm: number | null }[];
+  buckets: OiCorrBucket[];
+  quadrant: Record<string, OiCorrQuadrant>;
+  signTest: { pos: number; total: number; p: number };
+  note: string;
+}
+
 export interface OilShapeResearchData {
   source: string;
   fetch_date: string;
@@ -286,6 +339,7 @@ export interface OilShapeResearchData {
   oiAnalysis: OiAnalysis;
   oiDeepDive: OiDeepDive;
   oiDecline: OiDecline;
+  oiCorr: OiCorr;
   allRows: DataRow[];
 }
 

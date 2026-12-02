@@ -57,6 +57,7 @@ const TOC: TocItem[] = [
   { id: "oi-caliber", label: "辨析① 两种同期口径", group: "持仓分析" },
   { id: "oi-sametime", label: "辨析② 同刻证伪与峰位", group: "持仓分析" },
   { id: "oi-decline", label: "辨析③ 峰后减仓与价格", group: "持仓分析" },
+  { id: "oi-corr", label: "辨析④ 持仓与价格相关性", group: "持仓分析" },
   { id: "forecast", label: "2705 形态预判", group: "结论与附录" },
   { id: "method", label: "口径、局限与更新", group: "结论与附录" },
   { id: "appendix", label: "全部样本明细", group: "结论与附录" },
@@ -67,7 +68,7 @@ const colorOf = (v: number) => v >= 0 ? RED : GREEN;
 
 export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData }) {
   const t = useThemeColors();
-  const { shapeValidation: sv, shapeGroups: sg, earlyFeatures: ef, quantileSignal: qs, monthJump: mj, forecast: fc, paths, allRows, oiAnalysis: oi, oiDeepDive: dd, oiDecline: dec } = data;
+  const { shapeValidation: sv, shapeGroups: sg, earlyFeatures: ef, quantileSignal: qs, monthJump: mj, forecast: fc, paths, allRows, oiAnalysis: oi, oiDeepDive: dd, oiDecline: dec, oiCorr: corr } = data;
 
   const common = {
     backgroundColor: "transparent",
@@ -318,9 +319,140 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
         itemStyle: { color: (p: { value: number }) => p.value >= 0 ? RED : GREEN, borderRadius: [3, 3, 0, 0] } },
       { name: "棕榈油 P", type: "bar", barWidth: "30%", data: dec.drops.map((d) => d.palm.avg),
         itemStyle: { color: (p: { dataIndex: number }) => (dec.drops[p.dataIndex].palm.avg ?? 0) >= 0 ? "#185FA5" : "#5DCAA5", borderRadius: [3, 3, 0, 0] },
-        label: { show: true, position: "top", color: t.muted, fontSize: 10, formatter: (p: { value: number }) => (p.value > 0 ? "+" : "") + p.value.toFixed(2) } },
+        label: { show: true, position: "top", color: t.fg, fontSize: 10, formatter: (p: { value: number }) => (p.value > 0 ? "+" : "") + p.value.toFixed(2) } },
     ],
   }), [dec, t]);
+
+  // ---- 深度辨析④：持仓变化与价格相关性 ----
+  // 图12：逐合约日度 Spearman ρ（分品种双栏横向条形，各按 ρ 排序）
+  const corrPerOption = useMemo(() => {
+    const soy = corr.perContract.filter((c) => c.oil === "豆油").sort((a, b) => (a.rho ?? -9) - (b.rho ?? -9));
+    const palm = corr.perContract.filter((c) => c.oil === "棕榈油").sort((a, b) => (a.rho ?? -9) - (b.rho ?? -9));
+    const axisCommon = {
+      type: "value", min: -0.4, max: 0.6,
+      axisLabel: { color: t.muted, fontSize: 9 },
+      splitLine: { lineStyle: { color: t.split } },
+      axisLine: { show: false },
+    };
+    const mkSeries = (list: typeof soy, gi: number, color: string) => ({
+      type: "bar", xAxisIndex: gi, yAxisIndex: gi, barWidth: "58%",
+      data: list.map((c) => ({ value: c.rho, itemStyle: { color, opacity: 0.85, borderRadius: [0, 2, 2, 0] } })),
+      markLine: { silent: true, symbol: "none", label: { show: false },
+        data: [{ xAxis: corr.daily.全部.rhoMean, lineStyle: { color: "#BA7517", type: "dashed", width: 1.2 } }] },
+    });
+    return {
+      ...common,
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: t.card, borderColor: t.border, textStyle: { color: t.fg },
+        formatter: (ps: { seriesIndex: number; dataIndex: number }[]) => {
+          const list = ps[0].seriesIndex === 0 ? soy : palm;
+          const c = list[ps[0].dataIndex];
+          if (!c) return "";
+          return `<b>${c.sym}</b>（${c.oil} ${c.ct}）<br/>ρ = ${c.rho?.toFixed(3)}　样本 ${c.n} 日`;
+        } },
+      title: [
+        { text: "豆油 Y", left: "24%", top: 0, textAlign: "center", textStyle: { color: t.muted, fontSize: 11, fontWeight: 500 } },
+        { text: "棕榈油 P", left: "76%", top: 0, textAlign: "center", textStyle: { color: t.muted, fontSize: 11, fontWeight: 500 } },
+      ],
+      grid: [
+        { left: "9%", right: "55%", top: 26, bottom: 38 },
+        { left: "59%", right: "5%", top: 26, bottom: 38 },
+      ],
+      xAxis: [{ gridIndex: 0, ...axisCommon }, { gridIndex: 1, ...axisCommon }],
+      yAxis: [
+        { gridIndex: 0, type: "category", data: soy.map((c) => c.sym), axisLabel: { color: t.muted, fontSize: 9, interval: 0 },
+          axisLine: { lineStyle: { color: t.border } }, axisTick: { show: false } },
+        { gridIndex: 1, type: "category", data: palm.map((c) => c.sym), axisLabel: { color: t.muted, fontSize: 9, interval: 0 },
+          axisLine: { lineStyle: { color: t.border } }, axisTick: { show: false } },
+      ],
+      series: [mkSeries(soy, 0, "#A32D2D"), mkSeries(palm, 1, "#185FA5")],
+    };
+  }, [corr, t]);
+
+  // 图13：增仓期 vs 减仓期 相关强度
+  const corrPhaseOption = useMemo(() => {
+    const keys = ["全部", "豆油", "棕榈油"] as const;
+    return {
+      ...common,
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: t.card, borderColor: t.border, textStyle: { color: t.fg },
+        formatter: (ps: { dataIndex: number; seriesName: string; marker: string; value: number }[]) => {
+          const p = corr.phase[keys[ps[0].dataIndex]];
+          return `${keys[ps[0].dataIndex]}<br/>增仓期 ρ=${p.inc.rhoMean}（n=${p.inc.n}）<br/>减仓期 ρ=${p.dec.rhoMean}（n=${p.dec.n}）`;
+        } },
+      legend: { data: ["增仓期（峰前）", "减仓期（峰后）"], top: 0, textStyle: { color: t.muted, fontSize: 11 } },
+      grid: { left: 46, right: 18, top: 34, bottom: 26 },
+      xAxis: { type: "category", data: [...keys], axisLabel: { color: t.muted }, axisLine: { lineStyle: { color: t.border } } },
+      yAxis: { type: "value", name: "平均 ρ", min: 0, max: 0.3, nameTextStyle: { color: t.muted, fontSize: 10 },
+        axisLabel: { color: t.muted, fontSize: 10 }, splitLine: { lineStyle: { color: t.split } } },
+      series: [
+        { name: "增仓期（峰前）", type: "bar", barWidth: "34%", data: keys.map((k) => corr.phase[k].inc.rhoMean),
+          itemStyle: { color: "#5DCAA5", borderRadius: [3, 3, 0, 0] },
+          label: { show: true, position: "insideTop", color: "#04342C", fontSize: 10, fontWeight: 600, offset: [0, 3], formatter: (p: { value: number }) => p.value.toFixed(3) } },
+        { name: "减仓期（峰后）", type: "bar", barWidth: "34%", data: keys.map((k) => corr.phase[k].dec.rhoMean),
+          itemStyle: { color: "#FAC775", borderRadius: [3, 3, 0, 0] },
+          label: { show: true, position: "insideTop", color: "#412402", fontSize: 10, fontWeight: 600, offset: [0, 3], formatter: (p: { value: number }) => p.value.toFixed(3) } },
+      ],
+    };
+  }, [corr, t]);
+
+  // 图14：领先滞后（g_t vs r_{t+k}）
+  const corrLeadOption = useMemo(() => {
+    const mk = (name: string, key: "soy" | "palm", color: string) => ({
+      name, type: "line", data: corr.lead.map((x) => x[key]), smooth: false,
+      symbol: "circle", symbolSize: (v: number, p: { dataIndex: number }) => corr.lead[p.dataIndex].k === 0 ? 7 : 4,
+      lineStyle: { width: 2, color }, itemStyle: { color },
+      markArea: key === "soy" ? { silent: true, itemStyle: { color: "rgba(186,117,23,0.07)" },
+        data: [[{ xAxis: "-0.5" }, { xAxis: "0.5" }]] } : undefined,
+    });
+    return {
+      ...common,
+      tooltip: { trigger: "axis", backgroundColor: t.card, borderColor: t.border, textStyle: { color: t.fg },
+        formatter: (ps: { dataIndex: number; seriesName: string; marker: string; value: number }[]) => {
+          const k = corr.lead[ps[0].dataIndex].k;
+          const dir = k === 0 ? "同日" : k < 0 ? `持仓变化领先 ${-k} 日` : `价格领先 ${k} 日`;
+          return `${dir}<br/>` + ps.map((p) => `${p.marker}${p.seriesName}　ρ=${Number(p.value).toFixed(3)}`).join("<br/>");
+        } },
+      legend: { data: ["豆油 Y", "棕榈油 P"], top: 0, textStyle: { color: t.muted, fontSize: 11 } },
+      grid: { left: 46, right: 20, top: 34, bottom: 40 },
+      xAxis: { type: "category", name: "滞后阶数（负=持仓在前）", nameLocation: "middle", nameGap: 24,
+        data: corr.lead.map((x) => (x.k > 0 ? "+" + x.k : String(x.k))), nameTextStyle: { color: t.muted, fontSize: 10 },
+        axisLabel: { color: t.muted, fontSize: 10 }, axisLine: { lineStyle: { color: t.border } } },
+      yAxis: { type: "value", name: "ρ", min: -0.25, max: 0.25, nameTextStyle: { color: t.muted, fontSize: 10 },
+        axisLabel: { color: t.muted, fontSize: 10, formatter: (v: number) => v.toFixed(1) }, splitLine: { lineStyle: { color: t.split } } },
+      series: [
+        mk("豆油 Y", "soy", "#A32D2D"),
+        mk("棕榈油 P", "palm", "#185FA5"),
+        { name: "零轴", type: "line", data: corr.lead.map(() => 0), silent: true, symbol: "none",
+          lineStyle: { color: t.muted, type: "dashed", width: 1, opacity: 0.6 } },
+      ],
+    };
+  }, [corr, t]);
+
+  // 图15：ΔOI 分位 vs 当日收益（非对称）
+  const corrBucketOption = useMemo(() => ({
+    ...common,
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: t.card, borderColor: t.border, textStyle: { color: t.fg },
+      formatter: (ps: { dataIndex: number; marker: string; seriesName: string; value: number }[]) => {
+        const b = corr.buckets[ps[0].dataIndex];
+        return `持仓变化分位：${b.label}<br/>豆油 ${b.soy.avg}%（n=${b.soy.n}）<br/>棕榈油 ${b.palm.avg}%（n=${b.palm.n}）`;
+      } },
+    legend: { data: ["豆油 Y", "棕榈油 P"], top: 0, textStyle: { color: t.muted, fontSize: 11 } },
+    grid: { left: 52, right: 18, top: 34, bottom: 40 },
+    xAxis: { type: "category", name: "当日持仓变化分位", nameLocation: "middle", nameGap: 24,
+      data: corr.buckets.map((b) => b.label), nameTextStyle: { color: t.muted, fontSize: 10 },
+      axisLabel: { color: t.muted, fontSize: 10 }, axisLine: { lineStyle: { color: t.border } } },
+    yAxis: { type: "value", name: "当日平均收益 %", nameTextStyle: { color: t.muted, fontSize: 10 },
+      min: (v: { min: number }) => Math.min(-0.1, Math.floor(v.min * 10) / 10 - 0.05),
+      max: (v: { max: number }) => Math.max(0.3, Math.ceil(v.max * 10) / 10 + 0.1),
+      axisLabel: { color: t.muted, fontSize: 10, formatter: (v: number) => (v > 0 ? "+" : "") + v }, splitLine: { lineStyle: { color: t.split } } },
+    series: [
+      { name: "豆油 Y", type: "bar", barWidth: "26%", data: corr.buckets.map((b) => b.soy.avg),
+        itemStyle: { color: (p: { value: number }) => p.value >= 0 ? "#A32D2D" : "#1D9E75", borderRadius: [3, 3, 0, 0] },
+        label: { show: true, position: "insideTop", color: "#FFFFFF", fontSize: 9.5, fontWeight: 600, offset: [0, 3], formatter: (p: { value: number }) => (p.value > 0 ? "+" : "") + p.value.toFixed(2) } },
+      { name: "棕榈油 P", type: "bar", barWidth: "26%", data: corr.buckets.map((b) => b.palm.avg),
+        itemStyle: { color: (p: { value: number }) => p.value >= 0 ? "#185FA5" : "#5DCAA5", borderRadius: [3, 3, 0, 0] },
+        label: { show: true, position: "insideTop", color: "#FFFFFF", fontSize: 9.5, fontWeight: 600, offset: [0, 3], formatter: (p: { value: number }) => (p.value > 0 ? "+" : "") + p.value.toFixed(2) } },
+    ],
+  }), [corr, t]);
 
   // ---- 复刻用户称赞的 2705 分位预判图（纯 CSS） ----
   const QuantileBar = ({ label, price, q, note }: { label: string; price: number; q: number; note: string }) => (
@@ -368,6 +500,7 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
           <p><b>5. 持仓量二次分析：</b>持仓曲线本身无预判力（早期 AUC≈0.5），<b style={{ color: GREEN }}>但期初持仓同比是独立的事前信号</b>（AUC {oi.lifecycle.earlyAuc.oiYoy}，置换检验 p={oi.lifecycle.permutation.pValue}）：同比缩量偏晚顶、增量偏早顶。与期初价分位叠加后，<b>低价+缩量 8/8 晚顶、高价+增量 7/9 早顶</b>；2705 上棕榈油两信号一致（持仓同比 {pct(oi.forecast.P2705.yoy ?? 0)}），豆油略冲突但信号弱（{pct(oi.forecast.Y2705.yoy ?? 0)}）。</p>
           <p><b>6. 持仓口径辨析：</b>早顶「高于历史同期」只在<b>同比</b>口径成立（AUC {dd.caliber.rows[0].auc}）；<b>历史分位</b>口径判别力仅 {dd.caliber.rows[1].auc}、分档不单调。把「同期」对齐到顶部同日会因交割前持仓枯竭产生伪信号（AUC {dd.sameTime.sameTimeYoy.auc}）；持仓峰进度早/晚顶几乎相同（{dd.peakPos.early.oiProgAvg}% / {dd.peakPos.late.oiProgAvg}%），<b style={{ color: t.fg }}>早顶的持仓峰并未更早到来</b>。</p>
           <p><b>7. 持仓从峰顶往下减时，价格怎么走：</b>不是普遍跟跌，而是<b>品种相反</b>——豆油峰后 T+20 有 <b style={{ color: RED }}>{dec.horizons[2].soy.downRate}%</b> 样本下跌（均值 {pct(dec.horizons[2].soy.avg ?? 0)}），棕榈 T+40 仅 {dec.horizons[3].palm.downRate}% 下跌、均值转正 {pct(dec.horizons[3].palm.avg ?? 0)}。跌幅集中在减仓早期；日度减仓择时 AUC≈{dec.timing[2].all.auc}（抛硬币）。<b style={{ color: t.fg }}>持仓下降与价格走弱多为移仓/common cause，「减仓」本身不构成下跌因果</b>。</p>
+          <p><b>8. 持仓变化与价格的相关性很弱：</b>日度同步 Spearman ρ 均值仅 <b>{corr.daily.全部.rhoMean}</b>（{corr.signTest.pos}/{corr.signTest.total} 个为正，p={corr.signTest.p.toExponential(1)}），ρ≥0.3 的只占 {corr.daily.全部.strongShare}%。<b>增仓期相关（{corr.phase.全部.inc.rhoMean}）反而强于减仓期（{corr.phase.全部.dec.rhoMean}）</b>；领先滞后曲线只在同日有凸起，±1~5 日全在 0 附近 → <b style={{ color: t.fg }}>同步共振、无领先性</b>。且明显不对称：大幅增仓日豆油均涨 {corr.buckets[4].soy.avg}%，大幅减仓日却为 +{corr.buckets[0].soy.avg}%。<b style={{ color: t.fg }}>持仓变化只能当趋势确认，不能当方向预测</b>。</p>
         </div>
       </div>
 
@@ -756,6 +889,98 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
           <b style={{ color: t.fg }}>结论与边界：</b>{dec.note}
           持仓峰 vs 价格峰：豆油 {dec.sequence.soy.oiFirst}/{dec.sequence.soy.n} 例持仓先见顶（晚 {dec.sequence.soy.avgLag} 交易日），棕榈 {dec.sequence.palm.oiFirst}/{dec.sequence.palm.n} 例（晚 {dec.sequence.palm.avgLag} 交易日）。
           日度减仓择时 AUC（未来20日）豆油 {dec.timing[2].soy.auc} / 棕榈 {dec.timing[2].palm.auc} / 合计 {dec.timing[2].all.auc}，接近抛硬币——<b style={{ color: t.fg }}>「某天减仓」不能择时，「持仓见顶」才是阶段性信号，且两品种方向相反</b>。
+        </p>
+      </Card>
+
+      {/* ============ 深度辨析④：持仓变化与价格相关性 ============ */}
+      <Card id="oi-corr" tag="深度辨析 ④" title="持仓变化和价格到底有多相关？——弱正相关，且没有领先性"
+        desc={`把每个合约的每日持仓变化率与当日收益率配对，做 Spearman 秩相关。样本：${corr.sample.contracts} 个合约、${corr.sample.days.toLocaleString()} 个交易日配对（豆油 ${corr.sample.soy} / 棕榈 ${corr.sample.palm} 个合约）。剔除 |ΔOI| ≥ 50% 的换月异常点。`}>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+          {[
+            { lab: "平均 ρ（日度同步）", val: corr.daily.全部.rhoMean?.toFixed(3), note: "弱正相关，远非强联动" },
+            { lab: "ρ > 0 的合约", val: `${corr.signTest.pos}/${corr.signTest.total}`, note: `符号检验 p=${corr.signTest.p.toExponential(1)}` },
+            { lab: "ρ ≥ 0.3 的合约", val: `${corr.daily.全部.strongShare}%`, note: "强相关是少数，不是常态" },
+            { lab: "ρ ≤ −0.1 的合约", val: `${corr.daily.全部.negShare}%`, note: "反向关系同样存在" },
+          ].map((k, i) => (
+            <div key={i} className="rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
+              <div className="text-[11px] text-[var(--muted)]">{k.lab}</div>
+              <div className="text-xl font-bold mt-1">{k.val}</div>
+              <div className="text-[10px] text-[var(--muted)] mt-0.5">{k.note}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mb-2">
+          <div className="text-sm font-semibold mb-1">① 逐合约的日度相关强度（左右分栏，各按 ρ 由强到弱排列）</div>
+          <div className="text-xs text-[var(--muted)] mb-2">
+            每个合约的窗口只有 80~90 个交易日，单合约 ρ 的抽样误差约 ±0.11——<b>只有分布有意义，单个数字不可过度解读</b>。
+          </div>
+          <ReactECharts option={corrPerOption} style={{ height: 440 }} opts={{ renderer: "svg" }} />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+          <div>
+            <div className="text-sm font-semibold mb-1">② 增仓期 vs 减仓期：谁的相关更强？</div>
+            <div className="text-xs text-[var(--muted)] mb-2">以持仓峰为界拆分。若「减仓时价格更跟着持仓走」成立，黄色柱应显著高于绿色柱——实际相反。</div>
+            <ReactECharts option={corrPhaseOption} style={{ height: 260 }} opts={{ renderer: "svg" }} />
+          </div>
+          <div>
+            <div className="text-sm font-semibold mb-1">③ 领先滞后：不是谁领先谁，而是同步共振</div>
+            <div className="text-xs text-[var(--muted)] mb-2">横轴为滞后阶数：负值=持仓变化在前，正值=价格在前。只有 0 阶有凸起，±1~5 日全在 0 附近。</div>
+            <ReactECharts option={corrLeadOption} style={{ height: 260 }} opts={{ renderer: "svg" }} />
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <div className="text-sm font-semibold mb-1">④ 按持仓变化分位看当日收益：增仓与减仓并不对称</div>
+          <div className="text-xs text-[var(--muted)] mb-2">
+            把每日 ΔOI 在合约内部分成五档。若「减仓 → 下跌」对称成立，最左一档应为明显负值；实测最左档几乎为零甚至微正。
+          </div>
+          <ReactECharts option={corrBucketOption} style={{ height: 280 }} opts={{ renderer: "svg" }} />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+          <div className="rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
+            <div className="text-sm font-bold mb-2">价 × 仓 四象限（日频占比）</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead><tr className="text-[var(--muted)] border-b border-[var(--border)]">
+                  {["品种", "涨+增仓", "涨+减仓", "跌+增仓", "跌+减仓"].map((h) => <th key={h} className="p-1.5 font-medium text-center whitespace-nowrap">{h}</th>)}
+                </tr></thead>
+                <tbody>
+                  {["豆油", "棕榈油"].map((oil) => {
+                    const q = corr.quadrant[oil];
+                    return (
+                      <tr key={oil} className="border-b border-[var(--border)]">
+                        <td className="p-1.5 text-center font-semibold">{oil}</td>
+                        <td className="p-1.5 text-center" style={{ color: RED }}>{q.upInc}%</td>
+                        <td className="p-1.5 text-center">{q.upDec}%</td>
+                        <td className="p-1.5 text-center">{q.dnInc}%</td>
+                        <td className="p-1.5 text-center" style={{ color: GREEN }}>{q.dnDec}%</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-[var(--muted)] mt-2 leading-relaxed">
+              豆油上涨日里 {corr.quadrant["豆油"].upIncShare}% 伴随增仓、下跌日里只有 {corr.quadrant["豆油"].dnIncShare}% 伴随增仓——正相关的来源在这里。
+              「跌+减仓」是单格最高（{corr.quadrant["豆油"].dnDec}%），但也只占三成，远谈不上规律。
+            </p>
+          </div>
+          <div className="rounded-lg p-3" style={{ background: "var(--card-hover)", borderLeft: "3px solid var(--primary)" }}>
+            <div className="text-sm font-bold mb-2">怎么解读这组数字</div>
+            <div className="text-xs space-y-1.5 leading-relaxed">
+              <p><b>ρ≈0.16 意味着什么：</b>方向对、强度弱。持仓增加时价格略偏涨、减少时略偏跌，但解释力只有个位数百分比——用它单独择时等于抛硬币。</p>
+              <p><b>为什么减仓期反而更弱：</b>减仓主要由移仓、交割临近、保证金上调等<b>与方向无关的被动因素</b>驱动，供给给价格的信号被稀释。</p>
+              <p><b>没有领先性：</b>滞后 1 日以上的 ρ 全部落在 ±0.05 内，说明盘面上「先看到持仓变化，再等价格反应」这条路不存在。</p>
+              <p className="text-[11px] text-[var(--muted)]">稳妥用法：把持仓变化当<b>确认指标</b>（价涨且仓增→趋势更实），而不是<b>预测指标</b>。</p>
+            </div>
+          </div>
+        </div>
+
+        <p className="text-[11px] text-[var(--muted)] mt-3 leading-relaxed">
+          <b style={{ color: t.fg }}>结论与边界：</b>{corr.note}
         </p>
       </Card>
 

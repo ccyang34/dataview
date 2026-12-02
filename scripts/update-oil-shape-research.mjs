@@ -400,6 +400,197 @@ function oiDecline() {
     sequence: { soy: seq("豆油"), palm: seq("棕榈油") }, current, note };
 }
 
+/**
+ * 持仓变化与价格的相关性：不是"减仓就跌"的叙事，而是量化同步相关强度、
+ * 领先滞后结构、以及相关关系的非对称性。
+ *
+ * 口径：
+ *  - 日度变化率 ΔOI = OI_t/OI_{t-1}-1，收益 r = P_t/P_{t-1}-1，只取两日原始值都非空的相邻观察；
+ *  - 剔除 |ΔOI| ≥ 50% 的换月/数据异常点；
+ *  - 相关用 Spearman 秩相关（含并列平均秩），单合约样本 80~90 日，抽样误差约 ±0.11，
+ *    因此只解释"分布"，不解释单个合约的 ρ。
+ */
+function oiCorrelation() {
+  const rankAvg = (arr) => {
+    const idx = arr.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]);
+    const r = new Array(arr.length);
+    let i = 0;
+    while (i < idx.length) {
+      let j = i;
+      while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++;
+      const ar = (i + j) / 2 + 1;
+      for (let k = i; k <= j; k++) r[idx[k][1]] = ar;
+      i = j + 1;
+    }
+    return r;
+  };
+  const rho = (a, b) => {
+    const n = a.length;
+    if (n < 20) return null;
+    const ra = rankAvg(a), rb = rankAvg(b);
+    const ma = mean(ra), mb = mean(rb);
+    let cov = 0, va = 0, vb = 0;
+    for (let i = 0; i < n; i++) { const da = ra[i] - ma, db = rb[i] - mb; cov += da * db; va += da * da; vb += db * db; }
+    return (va && vb) ? round(cov / Math.sqrt(va * vb), 3) : null;
+  };
+  // 精确二项双侧 p（符号检验）
+  const binomP = (k, n) => {
+    let p = 0;
+    for (let i = k; i <= n; i++) {
+      let c = 1;
+      for (let j = 0; j < i; j++) c = c * (n - j) / (j + 1);
+      p += c * Math.pow(0.5, n);
+    }
+    return Math.min(1, p * 2);
+  };
+
+  // 逐合约构造日变化对
+  const cs = [];
+  for (const [oil, d] of Object.entries(D)) {
+    for (const ct of CT) {
+      for (const s of d.types[ct].daily.series) {
+        const dates = s.dates || [], oi = s.oi || [], px = s.abs || [];
+        const pairs = [];
+        for (let i = 1; i < dates.length; i++) {
+          if (!dates[i] || !dates[i - 1]) continue;
+          if (oi[i] == null || oi[i - 1] == null || px[i] == null || px[i - 1] == null) continue;
+          const g = oi[i] / oi[i - 1] - 1, r = px[i] / px[i - 1] - 1;
+          if (!Number.isFinite(g) || !Number.isFinite(r) || Math.abs(g) >= 0.5) continue;
+          pairs.push({ i, g, r });
+        }
+        if (pairs.length < 30) continue;
+        let pk = 0;
+        for (let i = 1; i < oi.length; i++) if ((oi[i] ?? -1) > (oi[pk] ?? -1)) pk = i;
+        cs.push({ oil, ct, sym: s.symbol, year: s.deliver_year, partial: !!s.is_partial, pairs, peakIdx: pk });
+      }
+    }
+  }
+
+  const summary = (arr) => {
+    const v = arr.map((x) => x.rho).filter((x) => x != null);
+    if (!v.length) return { n: 0, rhoMean: null, rhoMed: null, posShare: null, strongShare: null, negShare: null };
+    const s = [...v].sort((a, b) => a - b);
+    return {
+      n: v.length,
+      rhoMean: round(mean(v), 3),
+      rhoMed: round(s[Math.floor(s.length / 2)], 3),
+      posShare: round(v.filter((x) => x > 0).length / v.length * 100, 0),
+      strongShare: round(v.filter((x) => x >= 0.3).length / v.length * 100, 0),
+      negShare: round(v.filter((x) => x <= -0.1).length / v.length * 100, 0),
+    };
+  };
+
+  // 1) 全程相关（逐合约）
+  const perContract = cs.map((c) => ({
+    sym: c.sym, oil: c.oil, ct: c.ct, year: c.year, partial: c.partial,
+    n: c.pairs.length, rho: rho(c.pairs.map((x) => x.g), c.pairs.map((x) => x.r)),
+  }));
+  const daily = {
+    豆油: summary(perContract.filter((p) => p.oil === "豆油")),
+    棕榈油: summary(perContract.filter((p) => p.oil === "棕榈油")),
+    全部: summary(perContract),
+  };
+
+  // 2) 增仓期 vs 减仓期（持仓峰前 / 峰后）
+  const phase = (oil) => {
+    const pick = (kind) => {
+      const out = [];
+      for (const c of cs) {
+        if (oil !== "全部" && c.oil !== oil) continue;
+        const seg = c.pairs.filter((x) => kind === "inc" ? x.i <= c.peakIdx : x.i > c.peakIdx);
+        if (seg.length < 15) continue;
+        const v = rho(seg.map((x) => x.g), seg.map((x) => x.r));
+        if (v != null) out.push(v);
+      }
+      return {
+        n: out.length,
+        rhoMean: out.length ? round(mean(out), 3) : null,
+        posShare: out.length ? round(out.filter((x) => x > 0).length / out.length * 100, 0) : null,
+      };
+    };
+    return { inc: pick("inc"), dec: pick("dec") };
+  };
+
+  // 3) 领先滞后：g_t 对 r_{t+k}
+  const lead = [];
+  for (let k = -5; k <= 5; k++) {
+    const cell = (oil) => {
+      const vals = [];
+      for (const c of cs) {
+        if (c.oil !== oil) continue;
+        const map = new Map(c.pairs.map((x) => [x.i, x]));
+        const a = [], b = [];
+        for (const x of c.pairs) { const y = map.get(x.i + k); if (y) { a.push(x.g); b.push(y.r); } }
+        const v = rho(a, b);
+        if (v != null) vals.push(v);
+      }
+      return vals.length ? round(mean(vals), 3) : null;
+    };
+    lead.push({ k, soy: cell("豆油"), palm: cell("棕榈油") });
+  }
+
+  // 4) ΔOI 分位 vs 当日收益（非对称性）
+  const bandDef = [
+    { label: "大幅减仓", from: 0, to: 0.1 },
+    { label: "减仓", from: 0.1, to: 0.3 },
+    { label: "中性", from: 0.3, to: 0.7 },
+    { label: "增仓", from: 0.7, to: 0.9 },
+    { label: "大幅增仓", from: 0.9, to: 1.0001 },
+  ];
+  const buckets = bandDef.map((b) => {
+    const cell = (oil) => {
+      const vals = [];
+      for (const c of cs) {
+        if (oil !== "全部" && c.oil !== oil) continue;
+        const gs = [...c.pairs.map((x) => x.g)].sort((x, y) => x - y);
+        for (const x of c.pairs) {
+          const q = gs.findIndex((v) => v >= x.g) / gs.length;
+          if (q >= b.from && q < b.to) vals.push(x.r);
+        }
+      }
+      return { n: vals.length, avg: vals.length ? round(mean(vals) * 100, 3) : null };
+    };
+    return { label: b.label, soy: cell("豆油"), palm: cell("棕榈油") };
+  });
+
+  // 5) 四象限
+  const quadrant = {};
+  for (const oil of ["豆油", "棕榈油"]) {
+    const rows = cs.filter((c) => c.oil === oil).flatMap((c) => c.pairs);
+    const tot = rows.length;
+    const c = (f) => rows.filter(f).length;
+    quadrant[oil] = {
+      n: tot,
+      upInc: round(c((x) => x.r > 0 && x.g > 0) / tot * 100, 1),
+      upDec: round(c((x) => x.r > 0 && x.g < 0) / tot * 100, 1),
+      dnInc: round(c((x) => x.r < 0 && x.g > 0) / tot * 100, 1),
+      dnDec: round(c((x) => x.r < 0 && x.g < 0) / tot * 100, 1),
+      upIncShare: round(c((x) => x.r > 0 && x.g > 0) / Math.max(1, c((x) => x.r > 0)) * 100, 0),
+      dnIncShare: round(c((x) => x.r < 0 && x.g > 0) / Math.max(1, c((x) => x.r < 0)) * 100, 0),
+    };
+  }
+
+  // 6) 符号检验：ρ>0 的合约数是否显著多于一半
+  const okRho = perContract.filter((p) => p.rho != null);
+  const posN = okRho.filter((p) => p.rho > 0).length;
+  const signTest = { pos: posN, total: okRho.length, p: binomP(posN, okRho.length) };
+
+  const totalDays = cs.reduce((a, c) => a + c.pairs.length, 0);
+  const note = `日度「持仓变化率 vs 价格变化率」的同步相关很弱但方向稳定为正：${signTest.total} 个合约中 ${signTest.pos} 个为正（均值 ρ≈${daily.全部.rhoMean}），符号检验 p=${signTest.p.toExponential(1)}。反直觉的是增仓期相关（≈${phase("全部").inc.rhoMean}）强于减仓期（≈${phase("全部").dec.rhoMean}）——「减仓时价格更跟着持仓走」不成立。领先滞后曲线只在 t=0 有凸起，±1~5 日全部落在 0 附近，说明二者是同步共振而非谁领先谁。分位检验更清楚：大幅增仓日的当日均涨 ${buckets[4].soy.avg}%（豆油），大幅减仓日反而微涨（${buckets[0].soy.avg}%）——「价涨仓增」是常态，「价跌仓减」并不对称，这也是「看减仓就做空」失效的根本原因。`;
+
+  return {
+    sample: { contracts: cs.length, days: totalDays, soy: cs.filter((c) => c.oil === "豆油").length, palm: cs.filter((c) => c.oil === "棕榈油").length },
+    daily,
+    perContract: perContract.sort((a, b) => (b.rho ?? -9) - (a.rho ?? -9)),
+    phase: { 豆油: phase("豆油"), 棕榈油: phase("棕榈油"), 全部: phase("全部") },
+    lead,
+    buckets,
+    quadrant,
+    signTest,
+    note,
+  };
+}
+
 /** 2705 当前持仓 vs 上一交割年 05 合约同期持仓（代理同比） */
 async function fetchOiForecast() {
   const out = {};
@@ -748,9 +939,13 @@ async function main() {
   const oi = await oiAnalysis(rows);
   const deep = oiDeepDive(rows);
   const decline = oiDecline();
+  const corr = oiCorrelation();
   console.log("持仓峰后减仓分析: 样本", decline.sample.total,
     "| T+20 豆油跌", decline.horizons[2].soy.downRate + "%", "棕榈跌", decline.horizons[2].palm.downRate + "%",
     "| 日度择时 AUC", decline.timing[2].all.auc);
+  console.log("持仓-价格相关性: 合约", corr.sample.contracts, "日数", corr.sample.days,
+    "| ρ均值", corr.daily.全部.rhoMean, "为正", corr.signTest.pos + "/" + corr.signTest.total,
+    "| 增仓期", corr.phase.全部.inc.rhoMean, "减仓期", corr.phase.全部.dec.rhoMean);
   const sigOf = (y) => y == null ? "未知" : y < 0 ? "晚顶" : "早顶";
   oi.forecast.combined = {
     Y2705: { oiSignal: sigOf(oi.forecast.Y2705.yoy), priceSignal: forecast.contracts.Y2705.verdict },
@@ -789,6 +984,7 @@ async function main() {
     oiAnalysis: oi,
     oiDeepDive: deep,
     oiDecline: decline,
+    oiCorr: corr,
     allRows: rows.map((r) => ({ oil: r.oil, ct: r.ct, sym: r.sym, year: r.year, pos: r.pos, tag: r.tag,
       peak: r.peak, end: r.end, fall: r.fall, startPct: r.startPct == null ? null : round(r.startPct * 100, 0),
       oiAtPeak: r.oiAtPeak ?? null, oiYoy: r.oiYoy ?? null })),
