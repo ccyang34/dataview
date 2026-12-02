@@ -113,11 +113,15 @@ async function main() {
           winDaily.push({ d: row.d, c: row.c, h: row.h, p: row.p });
         }
       }
-      if (win.size < 2) { console.log(sym, "FEW-WINDOW", [...win.keys()]); continue; }
+      if (win.size < 1) { console.log(sym, "EMPTY-WINDOW", [...win.keys()]); continue; }
 
       const first = Math.min(...win.keys());
       const lastI = Math.max(...win.keys());
       const base = win.get(first).c;
+
+      // 单/少节点合约（如刚进入窗口的 Y2705）：只纳入逐日走势 dailyRecords（图①可见），
+      // 不纳入月末汇总 series，避免污染形态研究的 AUC/分位等统计口径。
+      const enoughForStats = win.size >= 2;
       const abs = Array.from({ length: 6 }, (_, i) => (win.has(i) ? round(win.get(i).c, 0) : null));
       const dates = Array.from({ length: 6 }, (_, i) => (win.has(i) ? win.get(i).d : null));
       const norm = Array.from({ length: 6 }, (_, i) => (win.has(i) ? round((win.get(i).c / base) * 100, 2) : null));
@@ -131,7 +135,7 @@ async function main() {
       winDaily.forEach((r, i) => { if (r.h > peak.h) { peak = r; peakIdx = i; } });
       const peakDays = peakIdx; // 起始交易日 → 最高价日 的交易日间隔数
 
-      series.push({
+      if (enoughForStats) series.push({
         symbol: sym,
         deliver_year: dy,
         win_start: dates[first],
@@ -154,8 +158,8 @@ async function main() {
         bars: df.length,
       });
       console.log(sym, "nodes", win.size, dates[first], "~", dates[lastI],
-        "win%", series.at(-1).win_pct, "winDaily%", series.at(-1).win_daily_pct,
-        "peak%", series.at(-1).peak_pct, "days", daily.size);
+        enoughForStats ? `win% ${series.at(-1).win_pct} winDaily% ${series.at(-1).win_daily_pct} peak% ${series.at(-1).peak_pct}` : "(仅逐日, 不进统计)",
+        "days", daily.size);
       dailyRecords.push({ symbol: sym, deliver_year: dy, daily, base, nodes: win.size,
         ordered: winDaily.map((r) => round((r.c / base) * 100, 2)) });
     }
@@ -209,9 +213,11 @@ async function main() {
     // 这样所有合约全程覆盖, 起点=100、末点≈月末口径, 不受个别合约长度差异干扰。
     const STEP = 120;
     const dailyAvgNorm = [];
+    // 只统计节点足够(win.size>=2)的合约；单节点进行中合约(如 Y2705)仅进图①逐日走势
+    const avgRecords = dailyRecords.filter((r) => r.nodes >= 2);
     for (let k = 0; k <= STEP; k++) {
       const p = k / STEP;
-      const vals = dailyRecords.map((r) => {
+      const vals = avgRecords.map((r) => {
         const n = r.ordered.length;
         if (!n) return null;
         const pos = p * (n - 1);
