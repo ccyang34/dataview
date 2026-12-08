@@ -2,24 +2,24 @@
   "database": "oil-research.sqlite",
   "title": "油脂研究数据库",
   "description": "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
-  "generated_at": "2026-12-07T22:26:26.005Z",
+  "generated_at": "2026-12-08T21:06:37.155Z",
   "sources": [
     {
       "name": "豆油主力分析",
       "file": "soybean-oil-y01.json",
-      "updated_at": "2026-12-04T17:13:26.063Z",
+      "updated_at": "2026-12-08T20:40:45.599Z",
       "source": "新浪财经期货日线 JSONP (InnerFuturesNewService.getDailyKLine) · 大连商品交易所内盘豆油(Y)"
     },
     {
       "name": "棕榈油主力分析",
       "file": "palm-oil-p01.json",
-      "updated_at": "2026-12-07T22:00:04.545Z",
+      "updated_at": "2026-12-08T20:39:37.642Z",
       "source": "新浪财经期货日线 JSONP (InnerFuturesNewService.getDailyKLine) · 大连商品交易所内盘棕榈油(P)"
     },
     {
       "name": "油脂形态研究",
       "file": "oil-shape-research.json",
-      "updated_at": "2026-12-07T22:07:54.046Z",
+      "updated_at": "2026-12-08T20:51:26.432Z",
       "source": "形态规律由豆油/棕榈油主力分析数据复算；2705 实时价来自新浪财经期货日线 JSONP"
     }
   ],
@@ -89,7 +89,7 @@
         "norm:REAL",
         "oi:REAL"
       ],
-      "rows": 4803
+      "rows": 4808
     },
     {
       "name": "monthly_nodes",
