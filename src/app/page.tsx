@@ -1,568 +1,654 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import {
-  TrendingUp,
-  TrendingDown,
   Activity,
-  Globe,
-  Database,
-  RefreshCw,
+  ArrowRight,
+  ArrowUpRight,
   BarChart3,
-  ArrowRightLeft,
-  Zap,
-  Newspaper,
-  PieChart,
-  Filter,
+  Calculator,
+  Database,
+  FlaskConical,
+  Layers,
+  RefreshCw,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
 import {
-  AreaChartComponent,
-  PieChartComponent,
-  DonutChart,
-  KLineChart,
-  ComparisonChart,
-} from "@/components/charts";
-import Link from "next/link";
+  HistoryBlock,
+  MarginPoint,
+  MarginTrendChart,
+  OiTrendChart,
+  PriceTrendChart,
+  SeatPositionChart,
+  SeatSeries,
+} from "@/components/charts/HomeCharts";
 
-interface MarketIndex {
-  symbol: string;
+/* ---------------- 类型 ---------------- */
+interface Quote {
+  sym: string;
   name: string;
-  current: number;
-  change: number;
-  changePct: number;
-  time: string;
+  oil: string;
+  main: boolean;
+  ok: boolean;
+  date?: string;
+  price?: number;
+  chgPct?: number | null;
+  oi?: number | null;
+  oiChg?: number | null;
+  oiChgPct?: number | null;
 }
 
-interface StatCardProps {
-  title: string;
-  value: string | number;
-  change: number;
-  icon: React.ReactNode;
-  isStock?: boolean;
-}
-
-function StatCard({ title, value, change, icon, isStock = true }: StatCardProps) {
-  const [flash, setFlash] = useState<"up" | "down" | null>(null);
-  const [prevValue, setPrevValue] = useState(value);
-
-  const isPositive = change >= 0;
-  const colorClass = isPositive ? "text-[#ff4d4f]" : "text-[#52c41a]";
-  const bgClass = isPositive ? "bg-[#ff4d4f]/10" : "bg-[#52c41a]/10";
-  const Icon = isPositive ? TrendingUp : TrendingDown;
-
-  // Real-time flash effect when value changes
-  useEffect(() => {
-    if (value !== prevValue) {
-      setFlash(parseFloat(String(value)) > parseFloat(String(prevValue)) ? "up" : "down");
-      setPrevValue(value);
-      const timer = setTimeout(() => setFlash(null), 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [value, prevValue]);
-
-  return (
-    <div className={`card p-2 sm:p-5 group hover:shadow-lg transition-all duration-500 border-2 ${flash === "up" ? "border-[#ff4d4f]/50 shadow-[0_0_15px_rgba(255,77,79,0.2)]" :
-      flash === "down" ? "border-[#52c41a]/50 shadow-[0_0_15px_rgba(82,196,26,0.2)]" :
-        "border-transparent"
-      } relative overflow-hidden`}>
-      {/* 扫光特效 */}
-      {flash && <div className={`absolute inset-0 opacity-10 animate-pulse ${flash === "up" ? "bg-[#ff4d4f]" : "bg-[#52c41a]"}`} />}
-
-      <div className="flex items-start justify-between gap-1 sm:gap-2 relative z-10">
-        <div className="flex-1 min-w-0">
-          <p className="text-[10px] sm:text-xs font-medium text-[var(--muted)] mb-0.5 sm:mb-1 truncate">{title}</p>
-          <div className="flex items-baseline gap-0.5 sm:gap-2">
-            <p className={`text-sm sm:text-xl font-bold tracking-tight truncate transition-colors duration-300 ${flash === "up" ? "text-[#ff4d4f]" : flash === "down" ? "text-[#52c41a]" : ""
-              }`}>
-              {/* Always show at least 2 decimal places to see micro-movements */}
-              {typeof value === 'number' ? value.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : value}
-            </p>
-          </div>
-          <div className={`flex items-center gap-0.5 sm:gap-1 mt-0.5 sm:mt-2 text-[9px] sm:text-xs font-bold ${colorClass}`}>
-            <Icon className="w-2 h-2 sm:w-3 h-3" />
-            <span>{isPositive ? "+" : ""}{change.toFixed(2)}%</span>
-          </div>
-        </div>
-        <div className={`hidden sm:flex p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl ${bgClass} ${colorClass} group-hover:scale-110 transition-transform shrink-0`}>
-          {React.isValidElement(icon) ? React.cloneElement(icon as React.ReactElement<any>, { className: "w-3.5 h-3.5 sm:w-5 h-5" }) : icon}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// 跑马灯项组件
-function TickerItem({ label, value, change }: { label: string, value: number, change: number }) {
-  const isPositive = change >= 0;
-  return (
-    <div className="flex items-center gap-2 px-4 border-r border-[var(--border)] whitespace-nowrap">
-      <span className="text-[10px] font-medium text-[var(--muted)]">{label}</span>
-      <span className="text-[10px] font-bold font-mono">{value.toLocaleString()}</span>
-      <span className={`text-[10px] font-bold ${isPositive ? 'text-[#ff4d4f]' : 'text-[#52c41a]'}`}>
-        {isPositive ? '↑' : '↓'} {Math.abs(change).toFixed(2)}%
-      </span>
-    </div>
-  );
-}
-
-export default function Home() {
-  const [indices, setIndices] = useState<MarketIndex[]>([]);
-  const [sentiment, setSentiment] = useState<any>(null);
-  const [news, setNews] = useState<any[]>([]);
-  const [lhbData, setLhbData] = useState<any[]>([]);
-  const [comparisonData, setComparisonData] = useState<any[]>([]);
-  const [kdata, setKData] = useState<any[]>([]);
-  const [crushLatest, setCrushLatest] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeK, setActiveK] = useState("sh000001");
-  const [mainChartType, setMainChartType] = useState<"kline" | "comparison">("kline");
-
-  const fetchData = async () => {
-    // Keep internal state updated, don't show full loading after first time
-    try {
-      const [mRes, cRes, sRes, nRes, lRes, compRes] = await Promise.all([
-        fetch('/api/market/indices'),
-        fetch('/api/crush-margin'),
-        fetch('/api/market/sentiment'),
-        fetch('/api/market/news'),
-        fetch('/api/market/dragon-tiger'),
-        fetch('/api/market/comparison')
-      ]);
-
-      const mData = await mRes.json();
-      const cData = await cRes.json();
-      const sData = await sRes.json();
-      const nData = await nRes.json();
-      const lData = await lRes.json();
-      const compData = await compRes.json();
-
-      if (mData.success) setIndices(mData.data);
-      if (sData.success) setSentiment(sData.data);
-      if (nData.success) setNews(nData.data);
-      if (lData.success) setLhbData(lData.data);
-      if (compData.success) setComparisonData(compData.data);
-      if (cData.success && cData.data.length > 0) {
-        setCrushLatest(cData.data[cData.data.length - 1]);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsLoading(false);
-    }
+interface ShapeInfo {
+  fetchDate: string | null;
+  validation: { total: number; aboveStart: number; pullback: number; peakBeforeEnd: number } | null;
+  verdict: string | null;
+  contracts: {
+    Y2705: { price: number; quantile: number; offHigh: number; verdict: string; asof?: string } | null;
+    P2705: { price: number; quantile: number; offHigh: number; verdict: string; asof?: string } | null;
   };
+  oiCurrent: { sym: string; peakDate: string; progress: number; declined: number; priceFromPeak: number; after?: number }[];
+}
 
-  useEffect(() => {
-    // Only show global loading on first mount
-    fetchData();
-    const timer = setInterval(() => {
-      // Silent update
-      fetch('/api/market/indices').then(res => res.json()).then(mData => {
-        if (mData.success) setIndices(mData.data);
-      });
-      fetch('/api/market/sentiment').then(res => res.json()).then(sData => {
-        if (sData.success) setSentiment(sData.data);
-      });
-      fetch('/api/market/news').then(res => res.json()).then(nData => {
-        if (nData.success) setNews(nData.data);
-      });
-      fetch('/api/crush-margin').then(res => res.json()).then(cData => {
-        if (cData.success && cData.data.length > 0) {
-          setCrushLatest(cData.data[cData.data.length - 1]);
-        }
-      });
-    }, 3000); // 3 seconds real-time update
-    return () => clearInterval(timer);
+interface DashboardResp {
+  success: boolean;
+  updatedAt: string;
+  quotes: Quote[];
+  history: Record<string, HistoryBlock>;
+  shape: ShapeInfo;
+  updates: {
+    soybeanOil: string | null;
+    palmOil: string | null;
+    shapeResearch: string | null;
+    database: string | null;
+    databaseTables: number | null;
+  };
+}
+
+interface SeatRow {
+  date: string;
+  [contract: string]: string | number | undefined;
+}
+
+/* ---------------- 工具 ---------------- */
+const UP_TEXT = "text-[#E24B4A]";
+const DOWN_TEXT = "text-[#1D9E75]";
+const toneCls = (v: number | null | undefined) =>
+  v == null ? "text-[var(--muted)]" : v >= 0 ? UP_TEXT : DOWN_TEXT;
+
+const fmtPrice = (v: number | null | undefined) =>
+  v == null ? "—" : v.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+const fmtWan = (v: number | null | undefined, digits = 1) => (v == null ? "—" : (v / 10000).toFixed(digits));
+const fmtPct = (v: number | null | undefined) =>
+  v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
+const fmtSigned = (v: number | null | undefined, digits = 0) =>
+  v == null ? "—" : `${v > 0 ? "+" : ""}${v.toLocaleString("zh-CN", { maximumFractionDigits: digits })}`;
+
+function lastTwoValues(rows: SeatRow[] | undefined, sym: string): { last: number | null; prev: number | null; date: string | null } {
+  if (!rows?.length) return { last: null, prev: null, date: null };
+  let last: number | null = null;
+  let prev: number | null = null;
+  let date: string | null = null;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const v = rows[i][sym];
+    if (typeof v !== "number") continue;
+    if (last == null) {
+      last = v;
+      date = rows[i].date;
+    } else {
+      prev = v;
+      break;
+    }
+  }
+  return { last, prev, date };
+}
+
+function buildSeatSeries(yRows: SeatRow[] | undefined, pRows: SeatRow[] | undefined): SeatSeries {
+  const mapY = new Map<string, number>();
+  const mapP = new Map<string, number>();
+  for (const r of yRows ?? []) {
+    const v = r["Y2705"];
+    if (typeof v === "number") mapY.set(r.date, v);
+  }
+  for (const r of pRows ?? []) {
+    const v = r["P2705"];
+    if (typeof v === "number") mapP.set(r.date, v);
+  }
+  const dates = [...new Set([...mapY.keys(), ...mapP.keys()])].sort().slice(-60);
+  return {
+    dates,
+    soy: dates.map((d) => mapY.get(d) ?? null),
+    palm: dates.map((d) => mapP.get(d) ?? null),
+  };
+}
+
+/* ---------------- 小组件 ---------------- */
+function KpiCard({
+  title,
+  tag,
+  value,
+  unit,
+  delta,
+  deltaNote,
+  sub,
+  deltaTone,
+}: {
+  title: string;
+  tag?: string;
+  value: string;
+  unit?: string;
+  delta?: string;
+  deltaNote?: string;
+  sub?: React.ReactNode;
+  deltaTone?: "up" | "down" | "muted";
+}) {
+  return (
+    <div className="card p-3.5 flex flex-col">
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-[11px] font-medium text-[var(--muted)] truncate">{title}</span>
+        {tag && (
+          <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded bg-[var(--primary)]/10 text-[var(--primary)] font-medium">
+            {tag}
+          </span>
+        )}
+      </div>
+      <div className="mt-1.5 flex items-baseline gap-1 min-w-0">
+        <span className="text-xl sm:text-2xl font-bold tracking-tight leading-none truncate">{value}</span>
+        {unit && <span className="text-[10px] text-[var(--muted)] shrink-0">{unit}</span>}
+      </div>
+      <div className="mt-1.5 flex items-center gap-1.5 text-[11px] min-h-[16px]">
+        {delta && (
+          <span
+            className={`font-semibold ${
+              deltaTone === "up" ? UP_TEXT : deltaTone === "down" ? DOWN_TEXT : "text-[var(--muted)]"
+            }`}
+          >
+            {delta}
+          </span>
+        )}
+        {deltaNote && <span className="text-[var(--muted)] truncate">{deltaNote}</span>}
+      </div>
+      {sub && (
+        <div className="mt-2 pt-2 border-t border-[var(--border)] text-[10px] text-[var(--muted)] leading-relaxed">
+          {sub}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChartPanel({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="card p-3.5 sm:p-4">
+      <div className="flex items-baseline justify-between gap-2 mb-0.5">
+        <h3 className="text-sm font-bold">{title}</h3>
+        {note && <span className="text-[10px] text-[var(--muted)]">{note}</span>}
+      </div>
+      <div className="mt-1">{children}</div>
+    </div>
+  );
+}
+
+/* ---------------- 首页 ---------------- */
+export default function Home() {
+  const [dash, setDash] = useState<DashboardResp | null>(null);
+  const [margin, setMargin] = useState<MarginPoint[] | null>(null);
+  const [seatY, setSeatY] = useState<SeatRow[] | null>(null);
+  const [seatP, setSeatP] = useState<SeatRow[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshedAt, setRefreshedAt] = useState<string>("");
+  const [allFailed, setAllFailed] = useState(false);
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    const safeJson = (url: string) =>
+      fetch(url, { cache: "no-store" })
+        .then((r) => r.json())
+        .catch(() => null);
+
+    const [d, m, sy, sp] = await Promise.all([
+      safeJson("/api/futures-dashboard"),
+      safeJson("/api/crush-margin?recent=120"),
+      safeJson("/api/position?type=Y"),
+      safeJson("/api/position?type=P"),
+    ]);
+
+    let any = false;
+    if (d?.success) {
+      setDash(d);
+      any = true;
+    }
+    if (m?.success && Array.isArray(m.data)) {
+      setMargin(m.data);
+      any = true;
+    }
+    if (sy?.success && Array.isArray(sy.data)) {
+      setSeatY(sy.data);
+      any = true;
+    }
+    if (sp?.success && Array.isArray(sp.data)) {
+      setSeatP(sp.data);
+      any = true;
+    }
+    setAllFailed(!any);
+    setRefreshedAt(new Date().toLocaleTimeString("zh-CN", { hour12: false }));
+    setLoading(false);
   }, []);
 
-  // Update K-line separately when activeK changes or periodically
   useEffect(() => {
-    const fetchK = async () => {
-      const res = await fetch(`/api/market/kline?symbol=${activeK}`);
-      const kData = await res.json();
-      if (kData.success) setKData(kData.data);
-    };
-    fetchK();
-    const kTimer = setInterval(fetchK, 60000);
-    return () => clearInterval(kTimer);
-  }, [activeK]);
+    fetchAll();
+  }, [fetchAll]);
+
+  const q = useCallback((sym: string) => dash?.quotes.find((x) => x.sym === sym), [dash]);
+  const y5 = q("Y2705");
+  const p5 = q("P2705");
+  const m5 = q("M2705");
+
+  const marginLatest = margin?.length ? margin[margin.length - 1] : null;
+  const marginPrev = margin && margin.length > 1 ? margin[margin.length - 2] : null;
+  const marginDelta = marginLatest && marginPrev ? marginLatest.grossMargin - marginPrev.grossMargin : null;
+
+  const seatYSym = lastTwoValues(seatY ?? undefined, "Y2705");
+  const seatPSym = lastTwoValues(seatP ?? undefined, "P2705");
+  const seatSeries = useMemo(() => buildSeatSeries(seatY ?? undefined, seatP ?? undefined), [seatY, seatP]);
+
+  const quoteDate = y5?.date ?? dash?.quotes.find((x) => x.ok)?.date ?? null;
+
+  /* 研究报告列表 */
+  const reports = useMemo(() => {
+    const sh = dash?.shape;
+    const yq = sh?.contracts?.Y2705;
+    const pq = sh?.contracts?.P2705;
+    return [
+      {
+        href: "/analysis/crush-margin",
+        icon: Calculator,
+        iconCls: "text-blue-500",
+        tag: "榨利 · 基差",
+        title: "大豆榨利分析",
+        desc: "进口大豆压榨利润拆解（豆油/豆粕/大豆 + 基差），油粕比与主力合约持仓结构。",
+        highlight: marginLatest
+          ? `现货榨利 ${marginLatest.grossMargin.toFixed(1)} 元/吨 · 盘面 ${marginLatest.futuresMargin.toFixed(1)}`
+          : null,
+        updated: marginLatest?.date ?? null,
+      },
+      {
+        href: "/analysis/soybean-oil-y01",
+        icon: BarChart3,
+        iconCls: "text-amber-600",
+        tag: "豆油 Y",
+        title: "豆油主力分析",
+        desc: "01 / 05 / 09 主力合约同比走势、月度跳涨规律与年度形态对照。",
+        highlight: y5?.price ? `Y2705 ${fmtPrice(y5.price)} 元/吨（${fmtPct(y5.chgPct)}）` : null,
+        updated: dash?.updates?.soybeanOil ?? null,
+      },
+      {
+        href: "/analysis/palm-oil-p01",
+        icon: BarChart3,
+        iconCls: "text-orange-500",
+        tag: "棕榈油 P",
+        title: "棕榈油主力分析",
+        desc: "01 / 05 / 09 主力合约同比走势，与豆油的价差与季节性对照。",
+        highlight: p5?.price ? `P2705 ${fmtPrice(p5.price)} 元/吨（${fmtPct(p5.chgPct)}）` : null,
+        updated: dash?.updates?.palmOil ?? null,
+      },
+      {
+        href: "/analysis/oil-shape-research",
+        icon: FlaskConical,
+        iconCls: "text-indigo-500",
+        tag: "形态研究",
+        title: "油脂形态研究",
+        desc: "「先扬后抑」形态验证、期初价分位信号、持仓量二次分析与 2705 预判。",
+        highlight: sh?.validation
+          ? `${sh.validation.aboveStart}/${sh.validation.total} 先扬后抑成立 · 2705 预判「${sh.verdict ?? "—"}」`
+          : null,
+        updated: sh?.fetchDate ?? null,
+      },
+      {
+        href: "/database",
+        icon: Database,
+        iconCls: "text-emerald-600",
+        tag: "数据",
+        title: "研究数据库",
+        desc: "油脂研究 SQLite 数据库：形态样本、持仓、相关性、历法统计等表的在线浏览。",
+        highlight: dash?.updates?.databaseTables
+          ? `${dash.updates.databaseTables} 张表 · 可在线查询`
+          : null,
+        updated: dash?.updates?.database ?? null,
+      },
+    ];
+  }, [dash, marginLatest, y5, p5]);
 
   return (
     <div className="min-h-screen bg-[var(--background)]">
       <Navbar />
 
-      {/* 实时滚动行情条 - 自研高性能版 (100% 访问性) */}
-      <div className="fixed top-14 left-0 right-0 z-40 bg-[var(--card)]/90 backdrop-blur-md border-b border-[var(--border)] h-9 flex items-center overflow-hidden">
-        <div className="flex animate-marquee-fast hover:pause-marquee py-1">
-          {/* Double the list for seamless loop */}
-          {[...indices, ...indices].map((idx, i) => (
-            <TickerItem key={`${idx.symbol}-${i}`} label={idx.name} value={idx.current} change={idx.changePct} />
-          ))}
-        </div>
-      </div>
-
-      <main className="pt-24 sm:pt-28 pb-8 sm:pb-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-4 sm:space-y-8">
+      <main className="pt-20 pb-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-5">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-          <div className="space-y-0.5 sm:space-y-1">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+          <div>
             <div className="flex items-center gap-2 text-[var(--primary)]">
-              <Activity className="w-4 h-4 sm:w-5 h-5 animate-pulse" />
-              <span className="text-[10px] sm:text-sm font-bold tracking-widest uppercase">Finance Hub</span>
+              <Activity className="w-4 h-4" />
+              <span className="text-[10px] sm:text-xs font-bold tracking-widest uppercase">Futures Research Hub</span>
             </div>
-            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight">全球金融市场概览</h1>
-            <p className="text-xs sm:text-[var(--muted)]">实时追踪指数行情、压榨利润及行业数据</p>
+            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight mt-1">油脂期货研究 · 数据首页</h1>
+            <p className="text-xs sm:text-sm text-[var(--muted)] mt-1">
+              豆油 · 棕榈油 · 豆粕 —— 价格、榨利、持仓与形态研究报告
+              {quoteDate && <span className="ml-2 inline-block">行情日期 {quoteDate}</span>}
+              {refreshedAt && <span className="ml-2 inline-block">刷新于 {refreshedAt}</span>}
+            </p>
           </div>
+          <button
+            onClick={fetchAll}
+            disabled={loading}
+            className="btn btn-secondary cursor-pointer disabled:opacity-50 px-3 py-1.5 text-xs sm:text-sm inline-flex items-center gap-1.5 self-start sm:self-auto"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            {loading ? "加载中..." : "刷新数据"}
+          </button>
         </div>
 
-        {/* Mobile App Style Dashboard */}
-        <div className="space-y-4">
-
-          {/* 1. Main Market Overview Card (Black Theme) */}
-          <div className="bg-[#1e1e1e] text-white rounded-xl p-4 shadow-lg relative overflow-hidden">
-            {/* Background Decoration */}
-            <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-white/5 to-transparent rounded-bl-full pointer-events-none" />
-
-            {/* Header: Northbound & Status */}
-            <div className="flex justify-between items-start mb-4 relative z-10">
-              <div className="flex items-center gap-2">
-                <span className="w-1 h-3 bg-[#ff4d4f] rounded-full" />
-                <span className="text-sm font-bold">A股 · 实时盘口</span>
-              </div>
-              <div className="text-right">
-                <div className={`text-sm font-bold flex items-center justify-end gap-1 ${sentiment?.northbound?.total >= 0 ? 'text-[#ff4d4f]' : 'text-[#52c41a]'}`}>
-                  {sentiment?.northbound?.total > 0 ? '+' : ''}{sentiment?.northbound?.total?.toFixed(2)}亿
-                  <ArrowRightLeft className="w-3 h-3" />
-                </div>
-                <div className="text-[10px] text-white/50">北向资金净流向</div>
-              </div>
-            </div>
-
-            {/* Indices Row */}
-            <div className="grid grid-cols-3 gap-2 mb-4 relative z-10">
-              {indices.slice(0, 3).map((idx) => (
-                <div key={idx.symbol} className="text-center">
-                  <div className="text-[11px] text-white/70 mb-0.5">{idx.name}</div>
-                  <div className={`text-lg font-bold leading-none mb-1 ${idx.changePct >= 0 ? 'text-[#ff4d4f]' : 'text-[#52c41a]'}`}>
-                    {idx.current.toFixed(2)}
-                  </div>
-                  <div className={`text-[10px] font-medium flex justify-center gap-1 ${idx.changePct >= 0 ? 'text-[#ff4d4f]' : 'text-[#52c41a]'}`}>
-                    <span>{idx.changePct >= 0 ? '+' : ''}{idx.changePct.toFixed(2)}%</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Sentiment Bar (Embedded) */}
-            <div className="relative z-10">
-              <div className="flex justify-between text-[10px] text-white/60 mb-1">
-                <span className="text-[#52c41a]">跌 {sentiment?.sentiment?.down}</span>
-                <span>总成交 {sentiment?.sentiment?.totalVolume}</span>
-                <span className="text-[#ff4d4f]">涨 {sentiment?.sentiment?.up}</span>
-              </div>
-              <div className="h-1.5 w-full bg-white/10 rounded-full flex overflow-hidden">
-                <div className="bg-[#52c41a] transition-all duration-1000" style={{ width: `${(sentiment?.sentiment?.down / (sentiment?.sentiment?.up + sentiment?.sentiment?.down + sentiment?.sentiment?.neutral) * 100) || 0}%` }} />
-                <div className="bg-white/10 transition-all duration-1000" style={{ width: `${(sentiment?.sentiment?.neutral / (sentiment?.sentiment?.up + sentiment?.sentiment?.down + sentiment?.sentiment?.neutral) * 100) || 0}%` }} />
-                <div className="bg-[#ff4d4f] transition-all duration-1000" style={{ width: `${(sentiment?.sentiment?.up / (sentiment?.sentiment?.up + sentiment?.sentiment?.down + sentiment?.sentiment?.neutral) * 100) || 0}%` }} />
-              </div>
-            </div>
+        {allFailed && (
+          <div className="p-3 rounded-lg bg-[var(--danger)]/10 text-[var(--danger)] text-xs">
+            数据接口暂时不可用，请稍后点击「刷新数据」重试。
           </div>
+        )}
 
-          {/* 2. Quick Actions Grid (Golden Zone) */}
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 text-center">
-            {[
-              { name: '大盘云图', icon: <PieChart className="w-5 h-5 text-blue-500" />, url: 'https://52etf.site/' },
-              { name: '压榨利润', icon: <Filter className="w-5 h-5 text-orange-500" />, action: 'crush' },
-              { name: '豆油主力分析', icon: <BarChart3 className="w-5 h-5 text-amber-500" />, url: '/analysis/soybean-oil-y01' },
-              { name: '棕榈油分析', icon: <BarChart3 className="w-5 h-5 text-orange-400" />, url: '/analysis/palm-oil-p01' },
-              { name: '形态研究', icon: <Activity className="w-5 h-5 text-indigo-500" />, url: '/analysis/oil-shape-research' },
-              { name: '龙虎榜', icon: <Zap className="w-5 h-5 text-red-500" />, action: 'lhb' },
-              { name: '宽基对比', icon: <TrendingUp className="w-5 h-5 text-purple-500" />, action: 'comp' },
-              { name: '7x24快讯', icon: <Newspaper className="w-5 h-5 text-teal-500" />, action: 'news' },
-            ].map((item, i) => (
-              <a
-                key={i}
-                href={item.url || `#${item.action}`}
-                onClick={(e) => {
-                  if (!item.url) {
-                    e.preventDefault();
-                    const el = document.getElementById(item.action || '');
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                  }
-                }}
-                className="flex flex-col items-center gap-1.5 p-2 rounded-lg hover:bg-[var(--card-hover)] transition-colors cursor-pointer"
-              >
-                <div className="p-2.5 bg-[var(--card)] border border-[var(--border)] rounded-full shadow-sm">
-                  {item.icon}
-                </div>
-                <span className="text-[10px] sm:text-xs font-medium text-[var(--foreground)]">{item.name}</span>
-              </a>
-            ))}
-          </div>
-
-          {/* 3. Mini Data Cards Row */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="card p-3 flex items-center justify-between">
-              <div>
-                <div className="text-[10px] text-[var(--muted)] mb-1">昨日涨停表现</div>
-                <div className="text-base font-bold text-[#ff4d4f]">+2.58%</div>
-              </div>
-              <div className="h-8 w-16 opacity-50">
-                {/* Placeholder Trend */}
-                <svg viewBox="0 0 100 40" className="w-full h-full stroke-[#ff4d4f] fill-none stroke-2">
-                  <path d="M0,35 Q20,30 40,20 T100,5" />
-                </svg>
-              </div>
-            </div>
-            <div className="card p-3 flex items-center justify-between">
-              <div>
-                <div className="text-[10px] text-[var(--muted)] mb-1">涨跌停对比</div>
-                <div className="flex gap-2 text-sm font-bold">
-                  <span className="text-[#ff4d4f]">{Math.round(sentiment?.sentiment?.up / 30) || '60'}</span>
-                  <span className="text-[var(--muted)]">:</span>
-                  <span className="text-[#52c41a]">{Math.round(sentiment?.sentiment?.down / 30) || '20'}</span>
-                </div>
-              </div>
-              <div className="h-8 w-16 opacity-50">
-                {/* Placeholder Trend */}
-                <svg viewBox="0 0 100 40" className="w-full h-full stroke-[#52c41a] fill-none stroke-2">
-                  <path d="M0,10 Q30,22 60,30 T100,35" />
-                </svg>
-              </div>
-            </div>
-          </div>
-
-
-
-        </div>
-
-        {/* Charts Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Main Chart: KLine */}
-          <div className="lg:col-span-2 card overflow-hidden flex flex-col">
-            <div className="p-4 sm:p-6 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[var(--card)]/50">
-              <div className="flex items-center gap-2">
-                <span className={`w-1.5 sm:w-2 h-4 sm:h-5 rounded-full ${mainChartType === 'kline' ? 'bg-[var(--primary)]' : 'bg-[var(--accent)]'}`} />
-                <div className="flex bg-[var(--background)] p-1 rounded-lg border border-[var(--border)]">
-                  <button
-                    onClick={() => setMainChartType("kline")}
-                    className={`px-3 py-1.5 text-xs sm:text-sm font-bold rounded-md transition-all whitespace-nowrap ${mainChartType === "kline"
-                      ? "bg-[var(--card)] text-[var(--primary)] shadow-sm border border-[var(--border)]"
-                      : "text-[var(--muted)] hover:text-[var(--foreground)]"
-                      }`}
-                  >
-                    指数技术面
-                  </button>
-                  <button
-                    onClick={() => setMainChartType("comparison")}
-                    className={`px-3 py-1.5 text-xs sm:text-sm font-bold rounded-md transition-all whitespace-nowrap ${mainChartType === "comparison"
-                      ? "bg-[var(--card)] text-[var(--accent)] shadow-sm border border-[var(--border)]"
-                      : "text-[var(--muted)] hover:text-[var(--foreground)]"
-                      }`}
-                  >
-                    宽基累计收益
-                  </button>
-                </div>
-              </div>
-
-              {mainChartType === 'kline' ? (
-                <div className="flex bg-[var(--background)] p-0.5 sm:p-1 rounded-lg border border-[var(--border)] self-start sm:self-auto">
-                  {[
-                    { id: 'sh000001', n: '上证' },
-                    { id: 'sz399001', n: '深证' },
-                    { id: 'sz399006', n: '创业' }
-                  ].map(b => (
-                    <button
-                      key={b.id}
-                      onClick={() => setActiveK(b.id)}
-                      className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold rounded-md transition-all ${activeK === b.id ? 'bg-[var(--primary)] text-white shadow-sm' : 'text-[var(--muted)] hover:bg-[var(--card-hover)]'}`}
-                    >
-                      {b.n}
-                    </button>
-                  ))}
-                </div>
+        {/* 核心指标 */}
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+          <KpiCard
+            title="豆油 2705"
+            tag="主力"
+            value={fmtPrice(y5?.price)}
+            unit="元/吨"
+            delta={fmtPct(y5?.chgPct)}
+            deltaNote="较前一交易日"
+            deltaTone={y5?.chgPct == null ? "muted" : y5.chgPct >= 0 ? "up" : "down"}
+            sub={
+              y5?.oi != null ? (
+                <>
+                  持仓量 {fmtWan(y5.oi)} 万手
+                  <span className={`ml-1.5 font-medium ${toneCls(y5.oiChgPct)}`}>
+                    {y5.oiChgPct != null ? fmtPct(y5.oiChgPct) : ""}
+                  </span>
+                  {y5.oiChg != null && <span className="ml-1.5">（{fmtSigned(y5.oiChg)} 手）</span>}
+                </>
               ) : (
-                <div className="flex gap-x-3 gap-y-1 flex-wrap justify-end max-w-full sm:max-w-none">
-                  {comparisonData.map((s, i) => (
-                    <div key={i} className="flex items-center gap-1 text-[9px] sm:text-xs whitespace-nowrap">
-                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ['#2962FF', '#8B5CF6', '#E91E63', '#F59E0B', '#10B981', '#06B6D4'][i % 6] }} />
-                      <span className="text-[var(--muted)]">{s.name}</span>
-                      <span className={`font-bold ${s.currentPct >= 0 ? 'text-[#ff4d4f]' : 'text-[#52c41a]'}`}>
-                        {s.currentPct >= 0 ? '+' : ''}{s.currentPct.toFixed(2)}%
+                "持仓量数据加载中"
+              )
+            }
+          />
+          <KpiCard
+            title="棕榈油 2705"
+            tag="主力"
+            value={fmtPrice(p5?.price)}
+            unit="元/吨"
+            delta={fmtPct(p5?.chgPct)}
+            deltaNote="较前一交易日"
+            deltaTone={p5?.chgPct == null ? "muted" : p5.chgPct >= 0 ? "up" : "down"}
+            sub={
+              p5?.oi != null ? (
+                <>
+                  持仓量 {fmtWan(p5.oi)} 万手
+                  <span className={`ml-1.5 font-medium ${toneCls(p5.oiChgPct)}`}>
+                    {p5.oiChgPct != null ? fmtPct(p5.oiChgPct) : ""}
+                  </span>
+                  {p5.oiChg != null && <span className="ml-1.5">（{fmtSigned(p5.oiChg)} 手）</span>}
+                </>
+              ) : (
+                "持仓量数据加载中"
+              )
+            }
+          />
+          <KpiCard
+            title="豆粕 2705"
+            tag="主力"
+            value={fmtPrice(m5?.price)}
+            unit="元/吨"
+            delta={fmtPct(m5?.chgPct)}
+            deltaNote="较前一交易日"
+            deltaTone={m5?.chgPct == null ? "muted" : m5.chgPct >= 0 ? "up" : "down"}
+            sub={
+              m5?.oi != null ? (
+                <>
+                  持仓量 {fmtWan(m5.oi)} 万手
+                  <span className={`ml-1.5 font-medium ${toneCls(m5.oiChgPct)}`}>
+                    {m5.oiChgPct != null ? fmtPct(m5.oiChgPct) : ""}
+                  </span>
+                </>
+              ) : (
+                "持仓量数据加载中"
+              )
+            }
+          />
+          <KpiCard
+            title="现货榨利"
+            value={marginLatest ? marginLatest.grossMargin.toFixed(1) : "—"}
+            unit="元/吨"
+            delta={marginDelta != null ? `${marginDelta > 0 ? "+" : ""}${marginDelta.toFixed(1)}` : undefined}
+            deltaNote="较前一交易日"
+            deltaTone={marginDelta == null ? "muted" : marginDelta >= 0 ? "up" : "down"}
+            sub={
+              marginLatest ? (
+                <>
+                  盘面榨利{" "}
+                  <span className={marginLatest.futuresMargin >= 0 ? UP_TEXT : DOWN_TEXT}>
+                    {marginLatest.futuresMargin.toFixed(1)} 元/吨
+                  </span>
+                  <span className="ml-2">豆油 {marginLatest.soybeanOilPrice} · 豆粕 {marginLatest.soybeanMealPrice}</span>
+                </>
+              ) : (
+                "加载中..."
+              )
+            }
+          />
+          <KpiCard
+            title="中粮席位·豆油2705"
+            tag="净持仓"
+            value={seatYSym.last != null ? fmtWan(seatYSym.last, 2) : "—"}
+            unit="万手"
+            delta={
+              seatYSym.last != null && seatYSym.prev != null
+                ? fmtSigned(seatYSym.last - seatYSym.prev)
+                : undefined
+            }
+            deltaNote="手（较前日）"
+            deltaTone={
+              seatYSym.last != null && seatYSym.prev != null
+                ? seatYSym.last - seatYSym.prev >= 0
+                  ? "up"
+                  : "down"
+                : "muted"
+            }
+            sub={
+              seatYSym.date ? (
+                <>
+                  最新席位日期 {seatYSym.date} · 绝对净持仓口径
+                </>
+              ) : (
+                "加载中..."
+              )
+            }
+          />
+          <KpiCard
+            title="中粮席位·棕榈2705"
+            tag="净持仓"
+            value={seatPSym.last != null ? fmtWan(seatPSym.last, 2) : "—"}
+            unit="万手"
+            delta={
+              seatPSym.last != null && seatPSym.prev != null
+                ? fmtSigned(seatPSym.last - seatPSym.prev)
+                : undefined
+            }
+            deltaNote="手（较前日）"
+            deltaTone={
+              seatPSym.last != null && seatPSym.prev != null
+                ? seatPSym.last - seatPSym.prev >= 0
+                  ? "up"
+                  : "down"
+                : "muted"
+            }
+            sub={
+              seatPSym.date ? (
+                <>
+                  最新席位日期 {seatPSym.date} · 绝对净持仓口径
+                </>
+              ) : (
+                "加载中..."
+              )
+            }
+          />
+        </div>
+
+        {/* 图表区 */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <ChartPanel title="榨利走势" note={`近 ${margin?.length ?? 0} 个交易日`}>
+            {margin?.length ? (
+              <MarginTrendChart data={margin} />
+            ) : (
+              <div className="h-[290px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
+            )}
+          </ChartPanel>
+          <ChartPanel title="主力合约价格走势" note="豆油 2705 / 棕榈油 2705">
+            {dash?.history?.Y2705 || dash?.history?.P2705 ? (
+              <PriceTrendChart y={dash?.history?.Y2705 ?? null} p={dash?.history?.P2705 ?? null} />
+            ) : (
+              <div className="h-[290px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
+            )}
+          </ChartPanel>
+          <ChartPanel title="主力持仓量（OI）" note="豆油 2705 / 棕榈油 2705">
+            {dash?.history?.Y2705 || dash?.history?.P2705 ? (
+              <OiTrendChart y={dash?.history?.Y2705 ?? null} p={dash?.history?.P2705 ?? null} />
+            ) : (
+              <div className="h-[270px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
+            )}
+          </ChartPanel>
+          <ChartPanel title="中粮期货席位净持仓" note="豆油 2705 / 棕榈油 2705 · 近 60 日">
+            {seatSeries.dates.length ? (
+              <SeatPositionChart data={seatSeries} />
+            ) : (
+              <div className="h-[270px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
+            )}
+          </ChartPanel>
+        </div>
+
+        {/* 形态预判状态条 */}
+        {dash?.shape && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="card p-3.5">
+              <div className="text-[11px] text-[var(--muted)]">2705 形态预判</div>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="text-lg font-bold text-[#E24B4A]">{dash.shape.verdict ?? "—"}</span>
+                <span className="text-[10px] text-[var(--muted)]">基于期初价历史分位</span>
+              </div>
+              <div className="mt-1.5 text-[11px] text-[var(--muted)] leading-relaxed">
+                Y2705 分位 {dash.shape.contracts.Y2705?.quantile ?? "—"}%（距高点 {dash.shape.contracts.Y2705?.offHigh ?? "—"}%）
+                <br />
+                P2705 分位 {dash.shape.contracts.P2705?.quantile ?? "—"}%（距高点 {dash.shape.contracts.P2705?.offHigh ?? "—"}%）
+              </div>
+            </div>
+            <div className="card p-3.5">
+              <div className="text-[11px] text-[var(--muted)]">形态验证（豆油 + 棕榈油全部合约年）</div>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="text-lg font-bold">
+                  {dash.shape.validation ? `${dash.shape.validation.aboveStart}/${dash.shape.validation.total}` : "—"}
+                </span>
+                <span className="text-[10px] text-[var(--muted)]">曾高于期初</span>
+                <span className="text-base font-bold">
+                  {dash.shape.validation ? `${dash.shape.validation.pullback}/${dash.shape.validation.total}` : "—"}
+                </span>
+                <span className="text-[10px] text-[var(--muted)]">有回落</span>
+              </div>
+              <div className="mt-1.5 text-[11px] text-[var(--muted)] leading-relaxed">
+                「先扬后抑」形态几乎无例外；结局取决于高点出现在窗口的早/晚。
+              </div>
+            </div>
+            <div className="card p-3.5">
+              <div className="text-[11px] text-[var(--muted)]">持仓自峰顶减仓进度（近月 2701）</div>
+              <div className="mt-1 space-y-1 text-[11px] leading-relaxed">
+                {dash.shape.oiCurrent.length ? (
+                  dash.shape.oiCurrent.map((c) => (
+                    <div key={c.sym} className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">{c.sym}</span>
+                      <span className="text-[var(--muted)]">
+                        峰 {c.peakDate} · 已减{" "}
+                        <span className="font-semibold text-[var(--muted)]">{c.declined}%</span> · 价{" "}
+                        <span className={toneCls(c.priceFromPeak)}>{fmtPct(c.priceFromPeak)}</span>
                       </span>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="p-2 sm:p-4 flex-1 min-h-[320px]">
-              {mainChartType === 'kline' ? (
-                kdata.length > 0 ? (
-                  <KLineChart data={kdata} height={320} />
+                  ))
                 ) : (
-                  <div className="flex items-center justify-center h-full opacity-30">加载数据中...</div>
-                )
-              ) : (
-                comparisonData.length > 0 ? (
-                  <ComparisonChart data={comparisonData} height={320} />
-                ) : (
-                  <div className="flex items-center justify-center h-full opacity-30">加载数据中...</div>
-                )
-              )}
-            </div>
-
-            {/* Dragon Tiger List (LHB) */}
-            <div id="lhb" className="card overflow-hidden border-t border-[var(--border)]">
-              <div className="p-4 border-b border-[var(--border)] flex items-center justify-between bg-[var(--card)]/50">
-                <h3 className="font-bold text-sm sm:text-lg flex items-center gap-2">
-                  <span className="w-1.5 sm:w-2 h-4 sm:h-5 bg-[#ff4d4f] rounded-full" />
-                  龙虎榜 · 资金搏杀
-                </h3>
-                <span className="text-[10px] text-[var(--muted)]">净买入TOP榜</span>
+                  <span className="text-[var(--muted)]">—</span>
+                )}
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead className="bg-[var(--background)] text-[var(--muted)]">
-                    <tr>
-                      <th className="p-3 font-medium">股票</th>
-                      <th className="p-3 font-medium text-right">涨跌幅</th>
-                      <th className="p-3 font-medium text-right">龙虎榜净买入</th>
-                      <th className="p-3 font-medium hidden sm:table-cell">上榜原因</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {lhbData.slice(0, 5).map((stock, i) => (
-                      <tr key={stock.code} className="hover:bg-[var(--card-hover)] transition-colors">
-                        <td className="p-3">
-                          <div className="flex items-center gap-2">
-                            <span className={`flex items-center justify-center w-4 h-4 text-[9px] rounded ${i < 3 ? 'bg-[#ff4d4f]/10 text-[#ff4d4f] font-bold' : 'bg-[var(--muted)]/10 text-[var(--muted)]'}`}>
-                              {i + 1}
-                            </span>
-                            <div>
-                              <div className="font-bold">{stock.name}</div>
-                              <div className="text-[9px] text-[var(--muted)]">{stock.code}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className={`p-3 text-right font-bold ${stock.change >= 0 ? 'text-[#ff4d4f]' : 'text-[#52c41a]'}`}>
-                          {stock.change >= 0 ? '+' : ''}{stock.change.toFixed(2)}%
-                        </td>
-                        <td className="p-3 text-right">
-                          <div className="font-mono font-bold text-[#ff4d4f]">
-                            {(stock.netBuy / 10000).toFixed(0)} <span className="text-[9px] font-normal opacity-70">万</span>
-                          </div>
-                          <div className="text-[9px] text-[var(--muted)]">
-                            买: {(stock.buy / 10000).toFixed(0)}万
-                          </div>
-                        </td>
-                        <td className="p-3 text-[10px] text-[var(--muted)] hidden sm:table-cell max-w-[200px] truncate" title={stock.reason}>
-                          {stock.reason}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div >
-
-          <div className="space-y-6">
-            {/* Real-time Sector Ranking (Professional List) */}
-            <div className="card p-4 overflow-hidden">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-[var(--primary)]" />
-                  板块涨幅榜
-                </h3>
-                <span className="text-[9px] bg-[var(--primary)]/10 text-[var(--primary)] px-1.5 py-0.5 rounded">实时更新</span>
-              </div>
-              <div className="space-y-2">
-                {sentiment?.sectors?.slice(0, 6).map((s: any, i: number) => (
-                  <div key={i} className="flex items-center justify-between p-2 hover:bg-[var(--card-hover)] rounded-lg transition-colors group">
-                    <div className="flex items-center gap-3">
-                      <span className={`text-xs font-bold w-4 ${i < 3 ? 'text-[#ff4d4f]' : 'text-[var(--muted)]'}`}>{i + 1}</span>
-                      <div>
-                        <p className="text-xs font-bold truncate max-w-[80px]">{s.name}</p>
-                        <p className="text-[9px] text-[var(--muted)] group-hover:text-[var(--primary)] transition-colors">{s.leadStock}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xs font-black text-[#ff4d4f]">+{s.change.toFixed(2)}%</p>
-                      <p className="text-[9px] text-[var(--muted)]">领涨: +{s.leadChange.toFixed(2)}%</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* 7x24 News Flash (Live Feed) */}
-            <div id="news" className="card p-4 h-[400px] flex flex-col">
-              <div className="flex items-center justify-between mb-4 shrink-0">
-                <h3 className="font-bold flex items-center gap-2">
-                  <RefreshCw className="w-4 h-4 text-[var(--primary)] animate-spin-slow" />
-                  7x24 财经快讯
-                </h3>
-                <span className="text-[9px] bg-[var(--danger)]/10 text-[var(--danger)] px-1.5 py-0.5 rounded animate-pulse">LIVE</span>
-              </div>
-              <div className="space-y-4 overflow-y-auto flex-1 pl-2 pr-2 custom-scrollbar">
-                {news.map((n, i) => (
-                  <div key={n.id} className="relative pl-4 border-l border-[var(--border)] pb-1 last:pb-0">
-                    <div className="absolute -left-[5px] top-1 w-2.5 h-2.5 bg-[var(--card)] border border-[var(--primary)] rounded-full">
-                      {i === 0 && <div className="absolute inset-0 bg-[var(--primary)] rounded-full animate-ping opacity-75" />}
-                      {i === 0 && <div className="absolute inset-0.5 bg-[var(--primary)] rounded-full" />}
-                    </div>
-                    <div className="space-y-1">
-                      <span className="text-[10px] text-[var(--muted)] font-mono">{n.time}</span>
-                      <a href={n.url} target="_blank" rel="noopener noreferrer" className={`block text-xs font-medium hover:text-[var(--primary)] transition-colors leading-snug ${n.isImportant ? 'text-[#ff4d4f] font-bold' : ''}`}>
-                        {n.title}
-                      </a>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Global Market Mini Cards */}
-            <div className="card p-0 overflow-hidden">
-              <div className="p-3 sm:p-4 border-b border-[var(--border)] flex justify-between items-center bg-[var(--card)]/50">
-                <span className="font-bold text-[10px] sm:text-xs uppercase tracking-widest text-[var(--muted)]">全球市场 & 大宗商品</span>
-                <span className="text-[9px] text-[var(--muted)] opacity-60">部分数据有延时</span>
-              </div>
-              <div className="divide-y divide-[var(--border)] overflow-y-auto max-h-[400px]">
-                {indices.slice(4).map(idx => (
-                  <div key={idx.symbol} className="p-3 sm:p-4 flex items-center justify-between hover:bg-[var(--card-hover)] transition-colors">
-                    <div>
-                      <p className="font-bold text-xs sm:text-sm">{idx.name}</p>
-                      <p className="text-[9px] sm:text-[10px] text-[var(--muted)]">{idx.time}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-mono text-xs font-medium">{idx.current.toLocaleString()}</p>
-                      <p className={`font-mono font-bold text-[10px] sm:text-xs ${idx.changePct >= 0 ? 'text-[#ff4d4f]' : 'text-[#52c41a]'}`}>
-                        {idx.changePct >= 0 ? '+' : ''}{idx.changePct.toFixed(2)}%
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <div className="mt-1.5 text-[10px] text-[var(--muted)]">研究数据截至 {dash.shape.fetchDate ?? "—"}</div>
             </div>
           </div>
-        </div>
+        )}
+
+        {/* 研究报告列表 */}
+        <section>
+          <div className="flex items-end justify-between gap-2 mb-3">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold flex items-center gap-2">
+                <Layers className="w-4 h-4 text-[var(--primary)]" />
+                研究报告
+              </h2>
+              <p className="text-[11px] text-[var(--muted)] mt-0.5">油脂期货专题研究，点击进入完整报告</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {reports.map((r) => {
+              const Icon = r.icon;
+              return (
+                <Link
+                  key={r.href}
+                  href={r.href}
+                  className="card p-4 group flex flex-col hover:border-[var(--primary)]/60 hover:shadow-md transition-all"
+                >
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className={`w-7 h-7 rounded-lg bg-[var(--card-hover)] flex items-center justify-center ${r.iconCls}`}>
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <span className="text-[10px] font-medium text-[var(--muted)] tracking-wide">{r.tag}</span>
+                    <ArrowUpRight className="ml-auto w-4 h-4 text-[var(--muted)] opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </div>
+                  <h3 className="text-sm font-bold">{r.title}</h3>
+                  <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed flex-1">{r.desc}</p>
+                  {r.highlight && (
+                    <div className="mt-2.5 text-[11px] font-semibold text-[var(--foreground)]">{r.highlight}</div>
+                  )}
+                  <div className="mt-2.5 pt-2 border-t border-[var(--border)] flex items-center justify-between text-[10px] text-[var(--muted)]">
+                    <span>{r.updated ? `更新 ${r.updated}` : "更新时间 —"}</span>
+                    <span className="inline-flex items-center gap-0.5 text-[var(--primary)] font-medium">
+                      查看报告 <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
       </main>
 
-      <footer className="border-t border-[var(--border)] py-8 px-4 bg-[var(--card)]/30">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-[var(--muted)]">
-          <div className="flex items-center gap-2">
-            <span className="font-black text-[var(--foreground)] tracking-tighter">DATAVIEW</span>
-            <span className="opacity-40">|</span>
-            <p>© 2024 一站式金融数据可视化分析平台</p>
-          </div>
-          <div className="flex gap-6">
-            <Link href="/" className="hover:text-[var(--primary)]">首页</Link>
-            <Link href="/warehouse" className="hover:text-[var(--primary)]">仓库</Link>
-            <Link href="/analysis/crush-margin" className="hover:text-[var(--primary)]">研究</Link>
-          </div>
+      <footer className="border-t border-[var(--border)] py-6 px-4 text-[11px] text-[var(--muted)]">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span>
+            DATAVIEW · 油脂期货研究 · 行情来自新浪财经期货日线，榨利与席位持仓来自公开数据接口
+          </span>
+          <span className="opacity-70">数据仅供研究参考，不构成投资建议</span>
         </div>
       </footer>
-    </div >
+    </div>
   );
 }

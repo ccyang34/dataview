@@ -223,7 +223,7 @@ function calculateCrushMargins(
     });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
         console.log("Fetching crush margin data...");
 
@@ -255,11 +255,17 @@ export async function GET() {
         const latest = marginData[marginData.length - 1];
         console.log(`Calculated ${marginData.length} margin records. Latest: ${latest?.date}`);
 
+        // ?recent=N 只返回最近 N 条（首页 dashboard 用，避免传输 1MB+ 全量）
+        const recentParam = Number(new URL(request.url).searchParams.get("recent"));
+        const recent = Number.isFinite(recentParam) && recentParam > 0 ? Math.min(2000, Math.floor(recentParam)) : 0;
+        const outData = recent ? marginData.slice(-recent) : marginData;
+
         return NextResponse.json({
             success: true,
-            data: marginData,
+            data: outData,
             meta: {
                 count: marginData.length,
+                returned: outData.length,
                 latest: latest,
                 updatedAt: new Date().toISOString(),
                 source
