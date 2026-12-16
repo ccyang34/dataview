@@ -202,6 +202,115 @@ export interface PalmRolling {
   cofco: (number | null)[];
 }
 
+export interface PalmDevTierStat {
+  n: number;
+  avgF20: number | null;
+  absF20: number | null;
+  medAbsF20: number | null;
+  er20: number | null;
+  normAbs20: number | null;
+  big2Pct: number | null;
+  winRate: number | null;
+}
+
+export interface PalmDevTier extends PalmDevTierStat {
+  key: string;
+  label: string;
+}
+
+export interface PalmDevSignedRow {
+  key: string;
+  label: string;
+  n: number;
+  avgF20: number | null;
+  winRate: number | null;
+  absF20: number | null;
+  er20: number | null;
+  big2Pct: number | null;
+}
+
+export interface PalmDevHorizonBlock {
+  n: number;
+  avgF: number | null;
+  absF: number | null;
+  er: number | null;
+  winRate: number | null;
+}
+
+export interface PalmDevHorizon {
+  h: number;
+  extreme: PalmDevHorizonBlock;
+  calm: PalmDevHorizonBlock;
+  diffAbs: number | null;
+  diffEr: number | null;
+}
+
+export interface PalmDevBootstrapBlock {
+  diff: number | null;
+  ciLow: number | null;
+  ciHigh: number | null;
+  nExtreme: number;
+  nCalm: number;
+}
+
+export interface PalmDevSignal {
+  key: string;
+  member: "jpm" | "gs" | "comb";
+  memberName: string;
+  kind: "level" | "d20" | "d5" | "resid";
+  kindLabel: string;
+  label: string;
+  latestZ: number | null;
+  latestDate: string;
+  tiers: PalmDevTier[];
+  signed: PalmDevSignedRow[];
+  horizons: PalmDevHorizon[];
+  spearman: {
+    absZ_absF: number | null;
+    absZ_er: number | null;
+    z_absF: number | null;
+    z_er: number | null;
+    z_f20: number | null;
+  };
+  bootstrap: { abs: PalmDevBootstrapBlock; er: PalmDevBootstrapBlock };
+  offsets: { usable: number; absHigher: number; erHigher: number };
+  episodes: {
+    high15: { days: number; episodes: number };
+    extreme2: { days: number; episodes: number };
+  };
+}
+
+export interface PalmDeviationSeries {
+  dates: string[];
+  jpm_level: (number | null)[];
+  gs_level: (number | null)[];
+  comb_level: (number | null)[];
+  jpm_d20: (number | null)[];
+  gs_d20: (number | null)[];
+  comb_d20: (number | null)[];
+  jpm_d5: (number | null)[];
+  gs_d5: (number | null)[];
+  comb_d5: (number | null)[];
+  jpm_resid: (number | null)[];
+  gs_resid: (number | null)[];
+  comb_resid: (number | null)[];
+  fwdAbs20: (number | null)[];
+  er20: (number | null)[];
+}
+
+export interface PalmDeviation {
+  window: number;
+  minPeriods: number;
+  horizon: number;
+  horizons: number[];
+  blockLen: number;
+  bootstrapB: number;
+  baseline: PalmDevTierStat;
+  signals: Record<string, PalmDevSignal>;
+  series: PalmDeviationSeries;
+  latest: Record<string, number | null>;
+}
+
 export interface PalmForeignSeatData {
   fetch_date: string;
   updated_at: string;
@@ -215,6 +324,7 @@ export interface PalmForeignSeatData {
   rolling: PalmRolling;
   yearly: PalmYearlyRow[];
   groups: Record<"jpm" | "gs" | "cofco", PalmGroup[]>;
+  deviation: PalmDeviation;
   levelZones: Record<"jpm" | "gs" | "cofco", PalmLevelZones>;
   latestContracts: PalmLatestContract[];
   yearAvg: PalmYearAvg[];

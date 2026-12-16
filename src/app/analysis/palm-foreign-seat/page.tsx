@@ -51,7 +51,7 @@ export default function PalmForeignSeatResearchPage() {
             </div>
             <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight mt-1">棕榈油外资席位持仓与价格关系研究</h1>
             <p className="text-xs sm:text-sm text-[var(--muted)] mt-1 max-w-3xl">
-              大商所前 20 名会员持仓里「摩根大通」「高盛（原乾坤期货）」的五年逐日数据：同期相关、未来 20 日检验、五分组、水位读数与五个水分
+              大商所前 20 名会员持仓里「摩根大通」「高盛（原乾坤期货）」的五年逐日数据：同期相关、未来 20 日检验、五分组、偏离度（z-score）检验、水位读数与五个水分
               {meta && (
                 <span className="ml-2 inline-flex items-center gap-1">
                   <Clock className="w-3 h-3" />

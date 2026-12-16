@@ -644,8 +644,94 @@ if (PALM_SEAT) {
       { metric: "20日净空变化 × 未来20日（高盛）", value: String(PS.correlations.gs.d20F20), note: "相关系数，接近 0" },
       { metric: "全样本未来20日平均（基线）", value: `${PS.levelZones.jpm.baseline.avgFuture20}%`, note: `胜率 ${PS.levelZones.jpm.baseline.winRate}% · ${PS.levelZones.jpm.baseline.days} 天` },
       { metric: "01/05/09 持仓覆盖率", value: `${PS.sample.oiCoverageLatestPct}%`, note: `最新交易日；样本均值 ${PS.sample.oiCoverageAvgPct}%` },
+      ...(PS.deviation ? (() => {
+        const dv = PS.deviation;
+        const lv = dv.signals.comb_level, d20 = dv.signals.comb_d20, d5 = dv.signals.comb_d5;
+        return [
+          { metric: "净空水平 z 分数（摩根 / 高盛 / 合计）", value: `${dv.latest.jpm_level} / ${dv.latest.gs_level} / ${dv.latest.comb_level}`, note: `250日滚动标准化 · ${dv.signals.jpm_level.latestDate}；|z|≥2 为极端` },
+          { metric: "偏离度基线（全样本 / 未来20日）", value: `|f20| ${dv.baseline.absF20}% · ER ${dv.baseline.er20} · 胜率 ${dv.baseline.winRate}%`, note: `样本 ${dv.baseline.n} 天；ER = 未来20日趋势效率` },
+          { metric: "极端水平偏离 |z|≥2 之后（合计）", value: `|f20| ${lv.tiers[4]?.absF20}% · ER ${lv.tiers[4]?.er20}`, note: `常态 |z|<0.5：|f20| ${lv.tiers[0]?.absF20}% · ER ${lv.tiers[0]?.er20}；差 ${lv.bootstrap.abs.diff}% / ${lv.bootstrap.er.diff}` },
+          { metric: "极端20日变化偏离 |z|≥2 之后（合计）", value: `|f20| ${d20.tiers[4]?.absF20}% · ER ${d20.tiers[4]?.er20}`, note: `常态 ${d20.tiers[0]?.absF20}% · ER ${d20.tiers[0]?.er20}；差 ${d20.bootstrap.abs.diff}% / ${d20.bootstrap.er.diff}，CI [${d20.bootstrap.abs.ciLow}, ${d20.bootstrap.abs.ciHigh}]` },
+          { metric: "极端5日变化偏离 |z|≥2 之后（合计）", value: `|f20| ${d5.tiers[4]?.absF20}% · 平均 ${d5.tiers[4]?.avgF20}% · 胜率 ${d5.tiers[4]?.winRate}%`, note: `常态 ${d5.tiers[0]?.absF20}% · 平均 ${d5.tiers[0]?.avgF20}% · 胜率 ${d5.tiers[0]?.winRate}%；差 ${d5.bootstrap.abs.diff}% CI [${d5.bootstrap.abs.ciLow}, ${d5.bootstrap.abs.ciHigh}]` },
+        ];
+      })() : []),
     ]
   );
+
+  // ---- 偏离度（z-score）与未来趋势 ----
+  if (PS.deviation) {
+    const dv = PS.deviation;
+    const devTierRows = [];
+    const devSignedRows = [];
+    const devTestRows = [];
+    for (const s of Object.values(dv.signals)) {
+      for (const t of s.tiers) {
+        devTierRows.push({
+          signal: s.key, member: s.memberName, kind: s.kind, tier: t.key, tier_label: t.label, n: t.n,
+          avg_f20_pct: num(t.avgF20), abs_f20_pct: num(t.absF20), med_abs_f20_pct: num(t.medAbsF20),
+          er20: num(t.er20), norm_abs20: num(t.normAbs20), big2_pct: num(t.big2Pct), win_rate: num(t.winRate),
+        });
+      }
+      for (const b of s.signed) {
+        devSignedRows.push({
+          signal: s.key, member: s.memberName, kind: s.kind, bucket: b.key, bucket_label: b.label, n: b.n,
+          avg_f20_pct: num(b.avgF20), abs_f20_pct: num(b.absF20), er20: num(b.er20), big2_pct: num(b.big2Pct), win_rate: num(b.winRate),
+        });
+      }
+      for (const [metric, key] of [["未来20日绝对涨跌 |f20|", "abs"], ["未来20日趋势效率 ER", "er"]]) {
+        const bs = s.bootstrap[key], off = s.offsets;
+        devTestRows.push({
+          signal: s.key, member: s.memberName, kind: s.kind, metric,
+          diff: num(bs.diff), ci_low: num(bs.ciLow), ci_high: num(bs.ciHigh),
+          n_extreme: bs.nExtreme, n_calm: bs.nCalm,
+          offsets_usable: off.usable, offsets_higher: key === "abs" ? off.absHigher : off.erHigher,
+          episodes_15: s.episodes.high15.episodes, episodes_2: s.episodes.extreme2.episodes,
+        });
+      }
+    }
+    table(
+      "palm_seat_deviation",
+      "棕榈油外资席位偏离度（250日滚动z分数）分档：|z|<0.5 / 0.5-1 / 1-1.5 / 1.5-2 / ≥2 之下未来20日平均/中位绝对涨跌、趋势效率ER、大波动占比与胜率；信号含水平、20日变化、5日变化、价格回归同步残差",
+      [["signal", "TEXT"], ["member", "TEXT"], ["kind", "TEXT"], ["tier", "TEXT"], ["tier_label", "TEXT"], ["n", "INTEGER"],
+       ["avg_f20_pct", "REAL"], ["abs_f20_pct", "REAL"], ["med_abs_f20_pct", "REAL"], ["er20", "REAL"], ["norm_abs20", "REAL"],
+       ["big2_pct", "REAL"], ["win_rate", "REAL"]],
+      devTierRows
+    );
+    table(
+      "palm_seat_deviation_signed",
+      "棕榈油外资席位偏离度符号分档（z≤−2 / −2~−1 / −1~+1 / 1~2 / ≥+2）：未来20日平均涨跌、胜率、绝对涨跌与趋势效率ER（判断方向含义）",
+      [["signal", "TEXT"], ["member", "TEXT"], ["kind", "TEXT"], ["bucket", "TEXT"], ["bucket_label", "TEXT"], ["n", "INTEGER"],
+       ["avg_f20_pct", "REAL"], ["abs_f20_pct", "REAL"], ["er20", "REAL"], ["big2_pct", "REAL"], ["win_rate", "REAL"]],
+      devSignedRows
+    );
+    table(
+      "palm_seat_deviation_tests",
+      "棕榈油外资席位偏离度稳健性检验：极端|z|≥2 vs 常态|z|<0.5 的未来20日绝对涨跌/趋势效率差，20日块自助法（2000次）95%置信区间与20个步长子样本胜出数",
+      [["signal", "TEXT"], ["member", "TEXT"], ["kind", "TEXT"], ["metric", "TEXT"], ["diff", "REAL"], ["ci_low", "REAL"], ["ci_high", "REAL"],
+       ["n_extreme", "INTEGER"], ["n_calm", "INTEGER"], ["offsets_usable", "INTEGER"], ["offsets_higher", "INTEGER"],
+       ["episodes_15", "INTEGER"], ["episodes_2", "INTEGER"]],
+      devTestRows
+    );
+    const devDailyRows = dv.series.dates.map((d, i) => ({
+      trade_date: d,
+      jpm_level_z: num(dv.series.jpm_level[i]), gs_level_z: num(dv.series.gs_level[i]), comb_level_z: num(dv.series.comb_level[i]),
+      jpm_d20_z: num(dv.series.jpm_d20[i]), gs_d20_z: num(dv.series.gs_d20[i]), comb_d20_z: num(dv.series.comb_d20[i]),
+      jpm_d5_z: num(dv.series.jpm_d5[i]), gs_d5_z: num(dv.series.gs_d5[i]), comb_d5_z: num(dv.series.comb_d5[i]),
+      jpm_resid_z: num(dv.series.jpm_resid[i]), gs_resid_z: num(dv.series.gs_resid[i]), comb_resid_z: num(dv.series.comb_resid[i]),
+      fwd_abs20_pct: num(dv.series.fwdAbs20[i]), fwd_er20: num(dv.series.er20[i]),
+    }));
+    table(
+      "palm_seat_deviation_daily",
+      "棕榈油外资席位逐日偏离度 z 分数（水平/20日变化/5日变化/价格回归残差）与未来20日绝对涨跌、趋势效率ER",
+      [["trade_date", "TEXT"],
+       ["jpm_level_z", "REAL"], ["gs_level_z", "REAL"], ["comb_level_z", "REAL"],
+       ["jpm_d20_z", "REAL"], ["gs_d20_z", "REAL"], ["comb_d20_z", "REAL"],
+       ["jpm_d5_z", "REAL"], ["gs_d5_z", "REAL"], ["comb_d5_z", "REAL"],
+       ["jpm_resid_z", "REAL"], ["gs_resid_z", "REAL"], ["comb_resid_z", "REAL"],
+       ["fwd_abs20_pct", "REAL"], ["fwd_er20", "REAL"]],
+      devDailyRows
+    );
+  }
 }
 
 // ========== 导出 ==========

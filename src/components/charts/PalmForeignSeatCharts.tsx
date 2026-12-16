@@ -29,6 +29,7 @@ const TOC: TocItem[] = [
   { id: "corr", label: "同期相关 vs 未来相关", group: "持仓与价格" },
   { id: "rolling", label: "滚动相关与分年度", group: "持仓与价格" },
   { id: "groups", label: "五分组：过去准、未来无梯度", group: "持仓与价格" },
+  { id: "deviation", label: "偏离度 z-score：高偏离有没有趋势", group: "持仓与价格" },
   { id: "crowding", label: "净空水位、占比与合约分布", group: "拥挤度与结构" },
   { id: "caveats", label: "五个必须扣掉的水分", group: "局限与用法" },
   { id: "method", label: "口径、怎么用与更新", group: "局限与用法" },
@@ -40,6 +41,9 @@ const fmtPct = (v: number | null | undefined, d = 2) =>
   v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(d)}%`;
 const fmtInt = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString("zh-CN"));
 const fmtWan = (v: number | null | undefined, d = 2) => (v == null ? "—" : `${v.toFixed(d)} 万手`);
+const f2 = (v: number | null | undefined) => (v == null ? "—" : v.toFixed(2));
+const f3 = (v: number | null | undefined) => (v == null ? "—" : v.toFixed(3));
+const fz = (v: number | null | undefined) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}σ`);
 const absWan = (v: number | null | undefined, d = 2) => (v == null ? "—" : fmtWan(Math.abs(v), d));
 const shortDate = (d: string) => (d.length >= 10 ? d.slice(5) : d);
 const signTone = (v: number | null | undefined) =>
@@ -113,7 +117,7 @@ function Td({
 
 export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
   const t = useThemeColors();
-  const { sample, summary, current, correlations, rolling, yearly, groups, levelZones, latestContracts, yearAvg, history } = data;
+  const { sample, summary, current, correlations, rolling, yearly, groups, deviation, levelZones, latestContracts, yearAvg, history } = data;
   const cur = current.members;
   const jpm = cur.jpm;
   const gs = cur.gs;
@@ -125,6 +129,18 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
   const zonesJ = levelZones.jpm;
   const zonesG = levelZones.gs;
   const zonesBase = zonesJ.baseline;
+  const devBase = deviation.baseline;
+  const devS = deviation.signals;
+  const devCombLvl = devS.comb_level;
+  const devCombD20 = devS.comb_d20;
+  const devCombD5 = devS.comb_d5;
+  const devTableGroups = [
+    { label: "净空水平", rows: [devS.jpm_level, devS.gs_level, devS.comb_level] },
+    { label: "20日变化", rows: [devS.jpm_d20, devS.gs_d20, devS.comb_d20] },
+    { label: "5日变化", rows: [devS.jpm_d5, devS.gs_d5, devS.comb_d5] },
+    { label: "同步残差", rows: [devS.jpm_resid, devS.gs_resid, devS.comb_resid] },
+  ];
+  const devAll = devTableGroups.flatMap((g) => g.rows);
 
   const rollJ = useMemo(() => summarize(rolling.jpm), [rolling]);
   const rollG = useMemo(() => summarize(rolling.gs), [rolling]);
@@ -518,6 +534,146 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
 
   const yearlyRows = yearly.filter((y) => y.jpm.n >= 50);
 
+  /* ================= 图 6：偏离度 z 分数时间序列 ================= */
+  const devZOption = useMemo(() => {
+    const S = deviation.series;
+    const mk = (name: string, arr: (number | null)[], color: string, withLines = false) => ({
+      name,
+      type: "line",
+      data: arr,
+      showSymbol: false,
+      connectNulls: true,
+      lineStyle: { width: 1.5, color },
+      itemStyle: { color },
+      ...(withLines
+        ? {
+            markLine: {
+              silent: true,
+              symbol: "none",
+              data: [{ yAxis: 2 }, { yAxis: -2 }, { yAxis: 0 }],
+              lineStyle: { color: t.muted, type: "dashed" as const, width: 1, opacity: 0.65 },
+              label: {
+                position: "insideEndTop" as const,
+                color: t.muted,
+                fontSize: 9,
+                formatter: (p: { value: number }) => (p.value === 0 ? "" : p.value > 0 ? "+2σ" : "−2σ"),
+              },
+            },
+          }
+        : {}),
+    });
+    return {
+      backgroundColor: "transparent",
+      textStyle: { color: t.fg, fontFamily: "inherit" },
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: t.card,
+        borderColor: t.border,
+        textStyle: { color: t.fg, fontSize: 12 },
+        valueFormatter: (v: number | null) => (v == null ? "—" : fz(v)),
+      },
+      legend: { data: ["摩根大通", "高盛", "两家合计"], top: 0, textStyle: { color: t.muted, fontSize: 11 } },
+      grid: { left: 48, right: 18, top: 40, bottom: 44 },
+      xAxis: {
+        type: "category",
+        data: S.dates,
+        axisLabel: { color: t.muted, fontSize: 10, interval: Math.floor(S.dates.length / 6), formatter: shortDate },
+        axisLine: { lineStyle: { color: t.border } },
+        axisTick: { show: false },
+      },
+      yAxis: {
+        type: "value",
+        name: "净空水平 z（σ）",
+        nameTextStyle: { color: t.muted, fontSize: 10 },
+        axisLabel: { color: t.muted, fontSize: 10, formatter: "{value}σ" },
+        splitLine: { lineStyle: { color: t.split } },
+      },
+      series: [
+        mk("摩根大通", S.jpm_level, PALM_JPM, true),
+        mk("高盛", S.gs_level, PALM_GS),
+        mk("两家合计", S.comb_level, PALM_COFCO),
+      ],
+    };
+  }, [deviation, t]);
+
+  /* ================= 图 7：偏离度分档 → 未来 20 日绝对涨跌 / 趋势效率 ================= */
+  const devTierOption = useMemo(() => {
+    const tierLabels = ["常态\n|z|<0.5", "0.5–1σ", "1–1.5σ", "1.5–2σ", "极端\n≥2σ"];
+    const defs = [
+      { name: "净空水平 z", sig: devCombLvl, color: PALM_JPM },
+      { name: "20日变化 z", sig: devCombD20, color: PALM_GS },
+      { name: "5日变化 z", sig: devCombD5, color: PALM_COFCO },
+    ];
+    const make = (mode: "abs" | "er") => {
+      const base = mode === "abs" ? devBase.absF20 : devBase.er20;
+      return {
+        backgroundColor: "transparent",
+        textStyle: { color: t.fg, fontFamily: "inherit" },
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: "shadow" },
+          backgroundColor: t.card,
+          borderColor: t.border,
+          textStyle: { color: t.fg, fontSize: 12 },
+          formatter: (ps: { seriesName: string; dataIndex: number; value: number | null }[]) => {
+            const i = ps[0]?.dataIndex ?? 0;
+            const lines = [`<b>${tierLabels[i].replace(/\n/g, " ")}</b>`];
+            for (const p of ps) {
+              const d = defs.find((x) => x.name === p.seriesName);
+              const tr = d?.sig.tiers[i];
+              lines.push(
+                `${p.seriesName}：${
+                  mode === "abs" ? `|f20| ${f2(tr?.absF20)}%（中位 ${f2(tr?.medAbsF20)}%）` : `ER ${f3(tr?.er20)}`
+                } · n=${tr?.n} · 平均 ${fmtPct(tr?.avgF20)} · 胜率 ${tr?.winRate}%`
+              );
+            }
+            return lines.join("<br/>");
+          },
+        },
+        legend: { data: defs.map((d) => d.name), top: 0, textStyle: { color: t.muted, fontSize: 11 } },
+        grid: { left: 46, right: 14, top: 44, bottom: 34 },
+        xAxis: {
+          type: "category",
+          data: tierLabels,
+          axisLabel: { color: t.muted, fontSize: 9, interval: 0, lineHeight: 12 },
+          axisLine: { lineStyle: { color: t.border } },
+          axisTick: { show: false },
+        },
+        yAxis: {
+          type: "value",
+          name: mode === "abs" ? "未来20日 |涨跌| %" : "趋势效率 ER（越高越单边）",
+          nameTextStyle: { color: t.muted, fontSize: 10 },
+          axisLabel: { color: t.muted, fontSize: 10, formatter: mode === "abs" ? "{value}%" : "{value}" },
+          splitLine: { lineStyle: { color: t.split } },
+        },
+        series: defs.map((d, di) => ({
+          name: d.name,
+          type: "bar",
+          barMaxWidth: 16,
+          itemStyle: { color: d.color, borderRadius: 2 },
+          data: d.sig.tiers.map((tr) => (mode === "abs" ? tr.absF20 : tr.er20)),
+          ...(di === 0
+            ? {
+                markLine: {
+                  silent: true,
+                  symbol: "none",
+                  data: [{ yAxis: base }],
+                  lineStyle: { color: t.fg, type: "dashed" as const, width: 1, opacity: 0.5 },
+                  label: {
+                    position: "insideEndTop" as const,
+                    color: t.muted,
+                    fontSize: 9,
+                    formatter: mode === "abs" ? `全样本 ${f2(base)}%` : `全样本 ${f3(base)}`,
+                  },
+                },
+              }
+            : {}),
+        })),
+      };
+    };
+    return { abs: make("abs"), er: make("er") };
+  }, [devBase, devCombLvl, devCombD20, devCombD5, t]);
+
   return (
     <div className="flex flex-col lg:flex-row gap-6">
       <ReportToc items={TOC} />
@@ -624,6 +780,8 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                 {Math.max(futureLags.jpm, futureLags.gs).toFixed(2)}。
                 <br />
                 五分组未来 20 日收益没有单调梯度；把外资调仓当「领先信号」在统计上站不住。
+                <br />
+                偏离度检验（PART 05）：净空推到 ±2σ 极端后，未来 20 日趋势效率反而更低，极端 20 日变化后未来 20 日更平静——高偏离不是趋势起点。
               </p>
             </div>
             <div className="card p-4">
@@ -998,10 +1156,281 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           </div>
         </Card>
 
-        {/* ================= PART 05 拥挤度与结构 ================= */}
+        {/* ================= PART 05 偏离度（z-score）与未来趋势 ================= */}
+        <Card
+          id="deviation"
+          tag="PART 05"
+          title="偏离度（z-score）检验：高偏离之后，价格反而更少走出趋势"
+          desc={
+            <>
+              把「偏离度」定义成相对过去 {deviation.window} 个交易日的 z 分数（±2σ 为极端），测四种口径：净空水平、20 日变化、5 日变化、净空对主力价格的回归残差。
+              未来 20 日平均绝对涨跌全样本 {f2(devBase.absF20)}%，趋势效率 ER（0 = 来回震荡，1 = 单边到底）全样本 {f3(devBase.er20)}。
+              检验结果和直觉相反：<b className="text-[var(--foreground)]">极端水平偏离之后趋势效率更低</b>（合计 {f3(devCombLvl.tiers[4].er20)} vs 常态{" "}
+              {f3(devCombLvl.tiers[0].er20)}），<b className="text-[var(--foreground)]">极端 20 日变化偏离之后未来 20 日更平静</b>（|f20| {f2(devCombD20.tiers[4].absF20)}% vs{" "}
+              {f2(devCombD20.tiers[0].absF20)}%）；只有 5 日急调仓 |z|≥2 时波动略放大且方向偏空，但置信区间跨 0、成员方向不一致，只能算弱观察。
+            </>
+          }
+        >
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
+              <div className="text-[11px] font-semibold">直接回答：不是「偏离越高越出趋势」</div>
+              <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed">
+                合计口径：极端水平偏离 |z|≥2 之后，未来 20 日 |f20| {f2(devCombLvl.tiers[4].absF20)}%（常态 {f2(devCombLvl.tiers[0].absF20)}%），ER{" "}
+                {f3(devCombLvl.tiers[4].er20)} vs 常态 {f3(devCombLvl.tiers[0].er20)}（差 {fmtSigned(devCombLvl.bootstrap.er.diff, 3)}，95%CI{" "}
+                {f3(devCombLvl.bootstrap.er.ciLow)} ~ {f3(devCombLvl.bootstrap.er.ciHigh)}）；40 日绝对涨跌 {f2(devCombLvl.horizons[3].extreme.absF)}% vs{" "}
+                {f2(devCombLvl.horizons[3].calm.absF)}%。极端 20 日变化偏离更明显反向：|f20| {f2(devCombD20.tiers[4].absF20)}% vs{" "}
+                {f2(devCombD20.tiers[0].absF20)}%（差 {fmtSigned(devCombD20.bootstrap.abs.diff, 2)}%，95%CI {f2(devCombD20.bootstrap.abs.ciLow)} ~{" "}
+                {f2(devCombD20.bootstrap.abs.ciHigh)}），ER {f3(devCombD20.tiers[4].er20)} vs {f3(devCombD20.tiers[0].er20)}。
+              </p>
+            </div>
+            <div className="rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
+              <div className="text-[11px] font-semibold">为什么：极端偏离往往是趋势走完的结果</div>
+              <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed">
+                20 日净空变化与同期 20 日涨跌负相关（摩根 {fmtSigned(cj.d20P20, 3)}、高盛 {fmtSigned(cg.d20P20, 3)}）：过去 20 日涨完 / 跌完，才会看到大额减空 / 加空。
+                所以把 z 推到 ±2σ 时，价格往往已经走完一段，随后 20 日更多是震荡消化——ER 显著走低。不重叠子样本也一致：极端 20 日变化偏离 vs 常态、未来 20 日绝对涨跌更高的子样本数
+                摩根 {devS.jpm_d20.offsets.absHigher}/{devS.jpm_d20.offsets.usable}、高盛 {devS.gs_d20.offsets.absHigher}/{devS.gs_d20.offsets.usable}、合计{" "}
+                {devCombD20.offsets.absHigher}/{devCombD20.offsets.usable}。这与 PART 02「同步镜像」是同一枚硬币的两面：偏离度是温度计，不是启动器。
+              </p>
+            </div>
+            <div className="rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
+              <div className="text-[11px] font-semibold">唯一偏支持的窄口径：5 日急调仓（弱证据）</div>
+              <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed">
+                合计 5 日变化 |z|≥2：|f20| {f2(devCombD5.tiers[4].absF20)}% vs 常态 {f2(devCombD5.tiers[0].absF20)}%（差{" "}
+                {fmtSigned(devCombD5.bootstrap.abs.diff, 2)}%，95%CI {f2(devCombD5.bootstrap.abs.ciLow)} ~ {f2(devCombD5.bootstrap.abs.ciHigh)}，跨 0）；平均未来 20 日{" "}
+                {fmtPct(devCombD5.tiers[4].avgF20)}、胜率 {devCombD5.tiers[4].winRate}%（常态 {fmtPct(devCombD5.tiers[0].avgF20)}、{devCombD5.tiers[0].winRate}%），方向偏空。
+                但摩根 5 日 z≥+2 之后平均 {fmtPct(devS.jpm_d5.signed[4].avgF20)}（胜率 {devS.jpm_d5.signed[4].winRate}%）、高盛{" "}
+                {fmtPct(devS.gs_d5.signed[4].avgF20)}（{devS.gs_d5.signed[4].winRate}%），成员方向相反；不重叠子样本 {devCombD5.offsets.absHigher}/
+                {devCombD5.offsets.usable} 支持波动更高。只把急调仓当「波动放大」观察，别当方向信号。
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <div className="text-xs font-semibold mb-1">净空水平 z 分数（过去 250 个交易日滚动标准化；虚线为 ±2σ 极端线）</div>
+            <div className="h-[320px]">
+              <EChart option={devZOption} height={"100%"} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            <div>
+              <div className="text-xs font-semibold mb-1">按 |z| 分档：未来 20 日平均绝对涨跌 |f20|（合计口径）</div>
+              <div className="h-[290px]">
+                <EChart option={devTierOption.abs} height={"100%"} />
+              </div>
+            </div>
+            <div>
+              <div className="text-xs font-semibold mb-1">按 |z| 分档：未来 20 日趋势效率 ER（越高越单边）</div>
+              <div className="h-[290px]">
+                <EChart option={devTierOption.er} height={"100%"} />
+              </div>
+            </div>
+          </div>
+          <div className="text-[10px] text-[var(--muted)] mt-1">
+            虚线为全样本基线（|f20| {f2(devBase.absF20)}%、ER {f3(devBase.er20)}）；图例三种信号为两家合计口径，摩根 / 高盛分成员明细见下表。窄屏可点按柱子看提示值。
+          </div>
+
+          {/* 分档明细表 */}
+          <div className="mt-4">
+            <div className="text-xs font-semibold mb-1.5">分档明细：单元格 = 未来 20 日平均绝对涨跌 |f20|% / 趋势效率 ER（n 为交易日数）</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11px]">
+                <thead className="text-[var(--muted)] border-b border-[var(--border)]">
+                  <tr>
+                    <Th>信号</Th>
+                    <Th right>常态 |z|&lt;0.5</Th>
+                    <Th right>0.5–1σ</Th>
+                    <Th right>1–1.5σ</Th>
+                    <Th right>1.5–2σ</Th>
+                    <Th right>极端 ≥2σ</Th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {devAll.map((s) => (
+                    <tr key={s.key}>
+                      <Td className="font-medium">
+                        <span style={{ color: s.member === "jpm" ? PALM_JPM : s.member === "gs" ? PALM_GS : "var(--foreground)" }}>{s.label}</span>
+                      </Td>
+                      {s.tiers.map((tier, i) => (
+                        <Td right key={tier.key} className={i === 4 ? "bg-[var(--card-hover)] font-semibold" : ""}>
+                          {f2(tier.absF20)}% <span className="text-[var(--muted)] font-normal">/ {f3(tier.er20)}</span>
+                          <div className="text-[9px] text-[var(--muted)] font-normal">n={tier.n}</div>
+                        </Td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="text-[10px] text-[var(--muted)] mt-1.5 leading-relaxed">
+              读法：同一行从左到右是 |z| 从常态到极端。若「偏离度高 → 走出趋势」成立，最右列应明显高于最左列；实际水平与 20 日变化的最右列 ER 反而更低（粗体列），5 日变化略高但幅度在噪声内。同步残差 = 过去
+              250 日净空对主力收盘价的 OLS 回归残差 z 分数（衡量「持仓相对价格该有的水平偏离多少」）。
+            </div>
+          </div>
+
+          {/* 稳健性检验表 */}
+          <div className="mt-4">
+            <div className="text-xs font-semibold mb-1.5">稳健性：极端 |z|≥2 vs 常态 |z|&lt;0.5，未来 20 日差值与 20 日块自助法 95% 置信区间</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11px]">
+                <thead className="text-[var(--muted)] border-b border-[var(--border)]">
+                  <tr>
+                    <Th>信号</Th>
+                    <Th right>Δ|f20|（95%CI）</Th>
+                    <Th right>ΔER（95%CI）</Th>
+                    <Th right>不重叠子样本胜出（绝对 / ER）</Th>
+                    <Th right>极端段数（≥2σ）</Th>
+                    <Th right>Spearman |z| ~ |f20| / ER</Th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {devAll.map((s) => {
+                    const sigAbs = s.bootstrap.abs.ciLow != null && s.bootstrap.abs.ciHigh != null &&
+                      (s.bootstrap.abs.ciLow > 0 || s.bootstrap.abs.ciHigh < 0);
+                    const sigEr = s.bootstrap.er.ciLow != null && s.bootstrap.er.ciHigh != null &&
+                      (s.bootstrap.er.ciLow > 0 || s.bootstrap.er.ciHigh < 0);
+                    return (
+                      <tr key={s.key}>
+                        <Td className="font-medium">
+                          <span style={{ color: s.member === "jpm" ? PALM_JPM : s.member === "gs" ? PALM_GS : "var(--foreground)" }}>{s.label}</span>
+                        </Td>
+                        <Td right className={sigAbs ? "font-semibold text-[var(--foreground)]" : ""}>
+                          {fmtSigned(s.bootstrap.abs.diff, 2)}% <span className="text-[var(--muted)] font-normal">[{f2(s.bootstrap.abs.ciLow)}, {f2(s.bootstrap.abs.ciHigh)}]</span>
+                        </Td>
+                        <Td right className={sigEr ? "font-semibold text-[var(--foreground)]" : ""}>
+                          {fmtSigned(s.bootstrap.er.diff, 3)} <span className="text-[var(--muted)] font-normal">[{f3(s.bootstrap.er.ciLow)}, {f3(s.bootstrap.er.ciHigh)}]</span>
+                        </Td>
+                        <Td right>
+                          {s.offsets.absHigher}/{s.offsets.usable} · {s.offsets.erHigher}/{s.offsets.usable}
+                        </Td>
+                        <Td right>
+                          {s.episodes.extreme2.episodes} 段 <span className="text-[var(--muted)]">/ {s.episodes.extreme2.days} 天</span>
+                        </Td>
+                        <Td right>
+                          {fmtSigned(s.spearman.absZ_absF, 3)} / {fmtSigned(s.spearman.absZ_er, 3)}
+                        </Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="text-[10px] text-[var(--muted)] mt-1.5 leading-relaxed">
+              粗体 = 95% 置信区间不跨 0。不重叠子样本 = 20 个步长为 20 个交易日的子样本里，「极端组平均高于常态组」的个数（如 0/20 表示 20 个互不重叠的子样本里一次都没有更高）。极端段数按连续满足
+              |z|≥2 的交易日段去重（例如摩根水平极端 {devS.jpm_level.episodes.extreme2.days} 天只对应 {devS.jpm_level.episodes.extreme2.episodes} 段），提示原始天数因窗口重叠被放大；直接按天数的相关性只能看方向与量级，不当显著性检验。
+            </div>
+          </div>
+
+          {/* 符号分档：方向含义 */}
+          <div className="mt-4">
+            <div className="text-xs font-semibold mb-1.5">极端偏离的方向含义（两家合计）：正 z = 加空 / 减多，负 z = 减空 / 加多</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11px]">
+                <thead className="text-[var(--muted)] border-b border-[var(--border)]">
+                  <tr>
+                    <Th>符号分档</Th>
+                    <Th right>净空水平 z</Th>
+                    <Th right>20日变化 z</Th>
+                    <Th right>5日变化 z</Th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {devCombLvl.signed.map((b, i) => {
+                    const rows = [
+                      { b: devCombLvl.signed[i] },
+                      { b: devCombD20.signed[i] },
+                      { b: devCombD5.signed[i] },
+                    ];
+                    return (
+                      <tr key={b.key}>
+                        <Td className="font-semibold">{b.label}</Td>
+                        {rows.map(({ b: x }) => (
+                          <Td right key={x.key}>
+                            <span className={numTone(x.avgF20)}>{fmtPct(x.avgF20)}</span>
+                            <span className="text-[var(--muted)]"> · 胜率 {x.winRate ?? "—"}%</span>
+                            <div className="text-[10px] text-[var(--muted)]">
+                              {x.n} 天 · |f20| {f2(x.absF20)}% · ER {f3(x.er20)}
+                            </div>
+                          </Td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="text-[10px] text-[var(--muted)] mt-1.5 leading-relaxed">
+              方向答案：20 日变化极端加空（z≥+2）之后平均 {fmtPct(devCombD20.signed[4].avgF20)}、胜率 {devCombD20.signed[4].winRate}%，极端减空（z≤−2）之后{" "}
+              {fmtPct(devCombD20.signed[0].avgF20)}、{devCombD20.signed[0].winRate}%——差距小且都远弱于「极端之后更平静」的主效应；5 日变化两端极端之后平均都为负（
+              {fmtPct(devCombD5.signed[4].avgF20)} / {fmtPct(devCombD5.signed[0].avgF20)}），谈不上干净的「加空 → 下跌」映射。
+            </div>
+          </div>
+
+          {/* 当前 z 读数 */}
+          <div className="rounded-lg p-4 mt-4" style={{ background: "var(--card)", borderLeft: `3px solid ${PALM_JPM}` }}>
+            <div className="flex items-center gap-1.5 text-xs font-bold">
+              <Info className="w-4 h-4" style={{ color: PALM_JPM }} />
+              当前偏离度读数（{deviation.signals.jpm_level.latestDate}）
+            </div>
+            <div className="overflow-x-auto mt-2">
+              <table className="w-full text-[11px]">
+                <thead className="text-[var(--muted)] border-b border-[var(--border)]">
+                  <tr>
+                    <Th>主体</Th>
+                    <Th right>净空水平 z</Th>
+                    <Th right>20日变化 z</Th>
+                    <Th right>5日变化 z</Th>
+                    <Th right>同步残差 z</Th>
+                    <Th right>水平偏离状态</Th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {[
+                    { key: "jpm", name: "摩根大通", color: PALM_JPM },
+                    { key: "gs", name: "高盛", color: PALM_GS },
+                    { key: "comb", name: "两家合计", color: "var(--foreground)" },
+                  ].map(({ key, name, color }) => {
+                    const lv = devS[`${key}_level`].latestZ;
+                    const st = lv == null ? "—" : Math.abs(lv) >= 2 ? "极端（≥2σ）" : Math.abs(lv) >= 1.5 ? "高位（1.5–2σ）" : Math.abs(lv) >= 1 ? "偏高（1–1.5σ）" : "常态（<1σ）";
+                    const bold = (v: number | null) => (v != null && Math.abs(v) >= 2 ? "font-semibold" : "");
+                    return (
+                      <tr key={key}>
+                        <Td className="font-semibold" >
+                          <span style={{ color }}>{name}</span>
+                        </Td>
+                        <Td right className={bold(lv)}>{fz(lv)}</Td>
+                        <Td right className={bold(devS[`${key}_d20`].latestZ)}>{fz(devS[`${key}_d20`].latestZ)}</Td>
+                        <Td right className={bold(devS[`${key}_d5`].latestZ)}>{fz(devS[`${key}_d5`].latestZ)}</Td>
+                        <Td right className={bold(devS[`${key}_resid`].latestZ)}>{fz(devS[`${key}_resid`].latestZ)}</Td>
+                        <Td right>{st}</Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-[var(--muted)] mt-2.5 leading-relaxed">
+              读数含义：摩根净空水平 {fz(devS.jpm_level.latestZ)} 已到极端区（残差 {fz(devS.jpm_resid.latestZ)}，持仓比价格关系隐含的水平更偏空）、合计{" "}
+              {fz(devS.comb_level.latestZ)}；高盛 {fz(devS.gs_level.latestZ)} 仍在常态偏高。短周期看两家方向相反：5 日变化摩根 {fz(devS.jpm_d5.latestZ)}（加空）、高盛{" "}
+              {fz(devS.gs_d5.latestZ)}（减空），20 日变化摩根 {fz(devS.jpm_d20.latestZ)}、高盛 {fz(devS.gs_d20.latestZ)}。
+              按历史统计，处于 ≥2σ 的水平偏离时，未来 20 日更常见的不是趋势加速而是趋势效率下降（摩根水平极端 ER {f3(devS.jpm_level.tiers[4].er20)} vs 常态{" "}
+              {f3(devS.jpm_level.tiers[0].er20)}；合计 {f3(devCombLvl.tiers[4].er20)} vs {f3(devCombLvl.tiers[0].er20)}），所以当前读数只说明「筹码拥挤 / 多空分化极端」，
+              不能作为「即将走出趋势」的启动信号——要等价格自己的方向走出来确认。
+            </p>
+          </div>
+
+          <div className="text-[10px] text-[var(--muted)] mt-3 leading-relaxed">
+            统计口径：z =（当日值 − 过去 {deviation.window} 个席位交易日均值）/ 同期标准差，至少 {deviation.minPeriods} 个有效值；水平 / 20 日变化 / 5 日变化分别用净空（空单 − 多单）水平与 1 / 5 / 20
+            日差分序列；同步残差 z = 过去 {deviation.window} 日净空对主力收盘价 OLS 回归的残差再标准化（至少 120 个点）。未来 20 日涨跌 f20 按主力连续日线（同一合约对前一交易日）对数收益累乘，绝对涨跌 |f20| = |f20|；趋势效率 ER = |未来 20
+            日对数收益之和| / 未来 20 日各日绝对对数收益之和（0–1，越高越单边）。块自助法按 {deviation.blockLen} 日块重抽 {deviation.bootstrapB} 次（固定种子），置信区间为 2.5%–97.5% 分位。本节共比较 3 个主体 × 4
+            类信号 × 5 档，多重比较下个别边际显著（如水平极端 ER）可能被高估，结论应看方向一致性与不重叠子样本的胜出比例，而不是单个星号。
+          </div>
+        </Card>
+
+        {/* ================= PART 06 拥挤度与结构 ================= */}
         <Card
           id="crowding"
-          tag="PART 05"
+          tag="PART 06"
           title="净空水位、占比与合约分布：拥挤，但没有给出反转信号"
           desc={
             <>
@@ -1112,8 +1541,8 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           </div>
         </Card>
 
-        {/* ================= PART 06 水分 ================= */}
-        <Card id="caveats" tag="PART 06" title="五个必须扣掉的水分" desc="结论要站得住，先把样本和口径的局限摊开。">
+        {/* ================= PART 07 水分 ================= */}
+        <Card id="caveats" tag="PART 07" title="五个必须扣掉的水分" desc="结论要站得住，先把样本和口径的局限摊开。">
           <div className="space-y-3">
             {[
               {
@@ -1153,7 +1582,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           </div>
         </Card>
 
-        {/* ================= PART 07 方法 ================= */}
+        {/* ================= PART 08 方法 ================= */}
         <Card id="method" title="口径、怎么用与自动更新" desc="把它当成「外资情绪 / 拥挤度温度计」，而不是交易信号。">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[11px] leading-relaxed">
             <div>
@@ -1167,6 +1596,9 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                 <li>主力连续价：当日成交量最大合约的收盘价；日收益用同一合约前一交易日收盘价（避免换月跳空）。</li>
                 <li>p20 / f20：过去 / 未来 20 个交易日主力日收益的累乘；d1 / d5 / d20：净空的 1 / 5 / 20 日差分。</li>
                 <li>五分组：按 d20 五等分；水位 lvl：净空在过去 250 个有效交易日（至少 60 日）中的分位。</li>
+                <li>
+                  偏离度 z：净空水平 / 20 日变化 / 5 日变化相对过去 250 个席位交易日的标准差偏离；同步残差 = 净空对主力收盘价 250 日滚动 OLS 回归的残差 z；极端 = |z|≥2。
+                </li>
               </ul>
             </div>
             <div>
@@ -1175,7 +1607,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
               </div>
               <ul className="space-y-1.5 text-[var(--muted)] list-disc pl-4">
                 <li>
-                  <b className="text-[var(--foreground)]">当情绪 / 拥挤度看</b>：净空水位 + 占前 20 空单比重，判断外资空头是否拥挤；当拥挤度极高时，只说明「筹码结构」值得关注，不构成反转信号。
+                  <b className="text-[var(--foreground)]">当情绪 / 拥挤度看</b>：净空水位 + 占前 20 空单比重 + 偏离度 z（极端 ≥2σ 只说明拥挤 / 多空分化极端，历史统计显示其后反而更容易震荡而不是走出趋势），判断外资空头是否拥挤；不构成反转或趋势启动信号。
                 </li>
                 <li>
                   <b className="text-[var(--foreground)]">当同步确认看</b>：若价格大涨而外资在减空，说明这波上涨有外资空头回补参与；若价格涨而外资逆势加空（如当前摩根），说明多空分歧在加大。
@@ -1191,7 +1623,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                   <code className="text-[var(--foreground)]">src/data/palm-seat/</code>。
                 </li>
                 <li>
-                  同时写入研究数据库表：<code className="text-[var(--foreground)]">palm_seat_daily / palm_seat_corr / palm_seat_groups / palm_seat_yearly / palm_seat_zones / palm_seat_current / palm_seat_contracts / palm_seat_rolling / palm_seat_summary</code>。
+                  同时写入研究数据库表：<code className="text-[var(--foreground)]">palm_seat_daily / palm_seat_corr / palm_seat_short_corr / palm_seat_groups / palm_seat_yearly / palm_seat_zones / palm_seat_current / palm_seat_contracts / palm_seat_rolling / palm_seat_summary / palm_seat_deviation / palm_seat_deviation_signed / palm_seat_deviation_tests / palm_seat_deviation_daily</code>。
                 </li>
               </ul>
             </div>
