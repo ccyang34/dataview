@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BarChart2, Menu, X, Moon, Sun, User, LogIn } from "lucide-react";
+import { BarChart2, Home, Menu, X, Moon, Sun, User, LogIn } from "lucide-react";
 
 interface NavbarProps {
     user?: { name: string; email: string } | null;
@@ -35,10 +35,23 @@ export function Navbar({ user }: NavbarProps) {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex items-center justify-between h-16">
                     {/* Logo */}
-                    <Link href="/" className="flex items-center gap-2 cursor-pointer">
-                        <BarChart2 className="w-6 h-6 text-[var(--primary)]" />
-                        <span className="font-semibold text-lg">DataView</span>
-                    </Link>
+                    <div className="flex items-center gap-2">
+                        <Link href="/" className="flex items-center gap-2 cursor-pointer">
+                            <BarChart2 className="w-6 h-6 text-[var(--primary)]" />
+                            <span className="font-semibold text-lg">DataView</span>
+                        </Link>
+                        <Link
+                            href="/"
+                            aria-label="首页"
+                            title="首页"
+                            aria-current={pathname === "/" ? "page" : undefined}
+                            className={`hidden md:flex items-center justify-center w-9 h-9 ml-1 rounded-lg transition-colors cursor-pointer ${pathname === "/"
+                                ? "text-[var(--primary)] bg-[var(--primary)]/10"
+                                : "text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--card-hover)]"}`}
+                        >
+                            <Home className="w-[18px] h-[18px]" strokeWidth={2} />
+                        </Link>
+                    </div>
 
                     {/* Desktop Nav */}
                     <div className="hidden md:flex items-center gap-4 lg:gap-6 h-full">
@@ -96,6 +109,17 @@ export function Navbar({ user }: NavbarProps) {
             {isOpen && (
                 <div className="md:hidden bg-[var(--card)] border-b border-[var(--border)] animate-in">
                     <div className="px-4 py-4 space-y-2">
+                        <Link
+                            href="/"
+                            aria-current={pathname === "/" ? "page" : undefined}
+                            onClick={() => setIsOpen(false)}
+                            className={`flex items-center gap-2 py-2 pl-3 pr-2 rounded-r-md border-l-2 transition-colors ${pathname === "/"
+                                ? "border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)] font-semibold"
+                                : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--card-hover)]"}`}
+                        >
+                            <Home className="w-4 h-4" />
+                            <span>首页</span>
+                        </Link>
                         {NAV_ITEMS.map(item => {
                             const active = isActive(item.href);
                             return (
