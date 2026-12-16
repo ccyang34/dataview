@@ -14,6 +14,7 @@ const NAV_ITEMS = [
     { href: "/analysis/soybean-oil-y01", label: "豆油主力分析" },
     { href: "/analysis/palm-oil-p01", label: "棕榈油主力分析" },
     { href: "/analysis/oil-shape-research", label: "油脂形态研究" },
+    { href: "/analysis/dce-seat-research", label: "中粮席位研究" },
     { href: "/database", label: "研究数据库" },
 ];
 
@@ -40,7 +41,7 @@ export function Navbar({ user }: NavbarProps) {
                     </Link>
 
                     {/* Desktop Nav */}
-                    <div className="hidden md:flex items-center gap-6 h-full">
+                    <div className="hidden md:flex items-center gap-4 lg:gap-6 h-full">
                         {NAV_ITEMS.map(item => {
                             const active = isActive(item.href);
                             return (
@@ -48,7 +49,7 @@ export function Navbar({ user }: NavbarProps) {
                                     key={item.href}
                                     href={item.href}
                                     aria-current={active ? "page" : undefined}
-                                    className={`relative flex items-center h-full text-sm whitespace-nowrap transition-colors cursor-pointer ${active
+                                    className={`relative flex items-center h-full text-[13px] lg:text-sm whitespace-nowrap transition-colors cursor-pointer ${active
                                         ? "text-[var(--primary)] font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--primary)]"
                                         : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}
                                 >

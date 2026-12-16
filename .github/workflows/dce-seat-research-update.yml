@@ -1,0 +1,37 @@
+name: Update DCE Seat Research (中粮席位)
+
+on:
+  schedule:
+    # 交易日北京时间 16:50 (UTC 08:50)，在大商所前20名持仓数据发布之后，数据库重建(17:00)之前
+    - cron: '50 8 * * 1-5'
+  workflow_dispatch: # 允许手动触发
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch Sina daily klines + DCE seat positions & rebuild seat research JSON
+        run: node scripts/update-dce-seat-research.mjs
+
+      - name: Commit & push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/data/seat/daily_5y.csv src/data/seat/pos_5y_full.csv src/data/dce-seat-research.json
+          if git diff --cached --quiet; then
+            echo "No data changes, skip commit."
+          else
+            git commit -m "chore: update DCE seat research (中粮席位) $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi

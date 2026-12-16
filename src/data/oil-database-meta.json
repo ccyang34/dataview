@@ -1,8 +1,8 @@
 {
   "database": "oil-research.sqlite",
   "title": "油脂研究数据库",
-  "description": "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
-  "generated_at": "2026-12-16T04:03:31.199Z",
+  "description": "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，以及中粮期货席位豆油持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
+  "generated_at": "2026-12-16T12:07:29.978Z",
   "sources": [
     {
       "name": "豆油主力分析",
@@ -21,6 +21,12 @@
       "file": "oil-shape-research.json",
       "updated_at": "2026-12-16T03:56:44.787Z",
       "source": "形态规律由豆油/棕榈油主力分析数据复算；2705 实时价来自新浪财经期货日线 JSONP"
+    },
+    {
+      "name": "中粮席位研究",
+      "file": "dce-seat-research.json",
+      "updated_at": "2026-12-16T12:04:35.781Z",
+      "source": "大商所前20名会员持仓（新浪财经同步）+ 新浪期货日线"
     }
   ],
   "window_rule": "对称主力期: 01合约8月~次年1月; 05合约12月~次年5月; 09合约4月~9月",
@@ -36,7 +42,7 @@
         "updated_at:TEXT",
         "window_rule:TEXT"
       ],
-      "rows": 3
+      "rows": 4
     },
     {
       "name": "contracts",
@@ -447,6 +453,112 @@
         "end:REAL"
       ],
       "rows": 5
+    },
+    {
+      "name": "seat_daily",
+      "comment": "中粮席位研究逐日面板：主力价、净空规模、20日加空、规模水位、加空速度、未来20日与状态",
+      "columns": [
+        "trade_date:TEXT",
+        "main_contract:TEXT",
+        "price:REAL",
+        "net_short:REAL",
+        "d20:REAL",
+        "lvl:REAL",
+        "spd:REAL",
+        "future20:REAL",
+        "state:TEXT"
+      ],
+      "rows": 1223
+    },
+    {
+      "name": "seat_monthly",
+      "comment": "中粮席位月度持仓：空单/多单合计与净持仓（多−空，负数为净空）",
+      "columns": [
+        "month:TEXT",
+        "short_total:REAL",
+        "long_total:REAL",
+        "net_position:REAL"
+      ],
+      "rows": 61
+    },
+    {
+      "name": "seat_contracts",
+      "comment": "中粮席位分合约概览（有中粮持仓记录的合约）：存续区间、最新持仓、空单峰值与建仓/见顶后涨跌",
+      "columns": [
+        "contract:TEXT",
+        "first_date:TEXT",
+        "last_date:TEXT",
+        "days:INTEGER",
+        "last_short:REAL",
+        "last_long:REAL",
+        "last_net:REAL",
+        "peak_short:REAL",
+        "peak_short_date:TEXT",
+        "build_pct:REAL",
+        "after_pct:REAL",
+        "is_main_ever:INTEGER"
+      ],
+      "rows": 41
+    },
+    {
+      "name": "seat_05_table",
+      "comment": "六个 05 合约建仓期与见顶后表现（建仓起点=空单首次≥5000手）",
+      "columns": [
+        "symbol:TEXT",
+        "start_date:TEXT",
+        "peak_date:TEXT",
+        "peak_short:REAL",
+        "build_pct:REAL",
+        "after_pct:REAL",
+        "is_current:INTEGER",
+        "last_date:TEXT"
+      ],
+      "rows": 6
+    },
+    {
+      "name": "seat_state_stats",
+      "comment": "三种状态统计：样本交易日数、未来20日平均涨跌、胜率与分段数",
+      "columns": [
+        "state_key:INTEGER",
+        "label:TEXT",
+        "days:INTEGER",
+        "segments:INTEGER",
+        "avg_future20:REAL",
+        "win_rate:REAL",
+        "note:TEXT"
+      ],
+      "rows": 3
+    },
+    {
+      "name": "seat_quantile_groups",
+      "comment": "全合约净空 20 日加空速度五分组：同期与未来 20 日涨跌",
+      "columns": [
+        "grp:TEXT",
+        "n:INTEGER",
+        "past20_pct:REAL",
+        "future20_pct:REAL"
+      ],
+      "rows": 5
+    },
+    {
+      "name": "seat_share",
+      "comment": "中粮空单占前 20 名会员空单合计比重（%，近 100 个席位交易日）",
+      "columns": [
+        "trade_date:TEXT",
+        "contract:TEXT",
+        "share_pct:REAL"
+      ],
+      "rows": 327
+    },
+    {
+      "name": "seat_summary",
+      "comment": "中粮席位研究关键读数：最新净空、峰值、当前状态与相关性",
+      "columns": [
+        "metric:TEXT",
+        "value:TEXT",
+        "note:TEXT"
+      ],
+      "rows": 8
     }
   ]
 }

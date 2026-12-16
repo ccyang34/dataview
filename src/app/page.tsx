@@ -11,6 +11,7 @@ import {
   Calculator,
   Database,
   FlaskConical,
+  Landmark,
   Layers,
   RefreshCw,
   TrendingDown,
@@ -70,6 +71,12 @@ interface DashboardResp {
 interface SeatRow {
   date: string;
   [contract: string]: string | number | undefined;
+}
+
+interface SeatResearchLite {
+  fetch_date: string;
+  updated_at: string;
+  highlight: { date: string; netWan: number; stateKey: number; stateLabel: string; lvlPct: number; spdPct: number };
 }
 
 /* ---------------- 工具 ---------------- */
@@ -205,6 +212,7 @@ export default function Home() {
   const [margin, setMargin] = useState<MarginPoint[] | null>(null);
   const [seatY, setSeatY] = useState<SeatRow[] | null>(null);
   const [seatP, setSeatP] = useState<SeatRow[] | null>(null);
+  const [seatResearch, setSeatResearch] = useState<SeatResearchLite | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshedAt, setRefreshedAt] = useState<string>("");
   const [allFailed, setAllFailed] = useState(false);
@@ -216,11 +224,12 @@ export default function Home() {
         .then((r) => r.json())
         .catch(() => null);
 
-    const [d, m, sy, sp] = await Promise.all([
+    const [d, m, sy, sp, sr] = await Promise.all([
       safeJson("/api/futures-dashboard"),
       safeJson("/api/crush-margin?recent=120"),
       safeJson("/api/position?type=Y"),
       safeJson("/api/position?type=P"),
+      safeJson("/api/dce-seat-research?lite=1"),
     ]);
 
     let any = false;
@@ -239,6 +248,9 @@ export default function Home() {
     if (sp?.success && Array.isArray(sp.data)) {
       setSeatP(sp.data);
       any = true;
+    }
+    if (sr?.success && sr.data) {
+      setSeatResearch(sr.data);
     }
     setAllFailed(!any);
     setRefreshedAt(new Date().toLocaleTimeString("zh-CN", { hour12: false }));
@@ -315,6 +327,18 @@ export default function Home() {
         updated: sh?.fetchDate ?? null,
       },
       {
+        href: "/analysis/dce-seat-research",
+        icon: Landmark,
+        iconCls: "text-rose-600",
+        tag: "席位研究",
+        title: "中粮豆油席位研究",
+        desc: "大商所前 20 名会员中中粮期货席位的五年多空持仓与价格关系：两个口径、状态规则、当前读数与四个水分。",
+        highlight: seatResearch?.highlight
+          ? `最新净空 ${seatResearch.highlight.netWan} 万手 · ${seatResearch.highlight.stateLabel}（水位 ${seatResearch.highlight.lvlPct} 分位）`
+          : null,
+        updated: seatResearch?.fetch_date ?? null,
+      },
+      {
         href: "/database",
         icon: Database,
         iconCls: "text-emerald-600",
@@ -327,7 +351,7 @@ export default function Home() {
         updated: dash?.updates?.database ?? null,
       },
     ];
-  }, [dash, marginLatest, y5, p5]);
+  }, [dash, marginLatest, y5, p5, seatResearch]);
 
   return (
     <div className="min-h-screen bg-[var(--background)]">

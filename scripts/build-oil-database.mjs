@@ -22,6 +22,8 @@ const OUT_META = path.join(DATA, "oil-database-meta.json");
 const SOY = JSON.parse(fs.readFileSync(path.join(DATA, "soybean-oil-y01.json"), "utf-8"));
 const PALM = JSON.parse(fs.readFileSync(path.join(DATA, "palm-oil-p01.json"), "utf-8"));
 const RES = JSON.parse(fs.readFileSync(path.join(DATA, "oil-shape-research.json"), "utf-8"));
+const SEAT_FILE = path.join(DATA, "dce-seat-research.json");
+const SEAT = fs.existsSync(SEAT_FILE) ? JSON.parse(fs.readFileSync(SEAT_FILE, "utf-8")) : null;
 
 const num = (v) => (v == null || v === "" ? null : typeof v === "number" ? v : Number(v));
 const SQL = await initSqlJs();
@@ -49,12 +51,13 @@ function table(name, comment, cols, rows) {
 const meta = {
   database: "oil-research.sqlite",
   title: "油脂研究数据库",
-  description: "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
+  description: "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，以及中粮期货席位豆油持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
   generated_at: new Date().toISOString(),
   sources: [
     { name: "豆油主力分析", file: "soybean-oil-y01.json", updated_at: SOY.updated_at, source: SOY.source },
     { name: "棕榈油主力分析", file: "palm-oil-p01.json", updated_at: PALM.updated_at, source: PALM.source },
     { name: "油脂形态研究", file: "oil-shape-research.json", updated_at: RES.updated_at, source: RES.source },
+    ...(SEAT ? [{ name: "中粮席位研究", file: "dce-seat-research.json", updated_at: SEAT.updated_at, source: SEAT.source }] : []),
   ],
   window_rule: SOY.window_rule,
   tables: [],
@@ -348,6 +351,78 @@ table("oi_decline_similar", "当前合约的历史相似案例（同品种、持
 table("exceptions", "例外样本：与整体规律相反的合约（用于稳健性核查）",
   [["symbol", "TEXT"], ["quantile", "REAL"], ["tag", "TEXT"], ["peak", "REAL"], ["end", "REAL"]],
   qs.exceptions.map((e) => ({ symbol: e.sym, quantile: e.q, tag: e.tag, peak: e.peak, end: e.end })));
+
+// ========== 16. 中粮期货席位研究 ==========
+if (SEAT) {
+  const stateLabel = Object.fromEntries(SEAT.patterns.states.map((s) => [s.key, s.shortLabel]));
+  table("seat_daily", "中粮席位研究逐日面板：主力价、净空规模、20日加空、规模水位、加空速度、未来20日与状态",
+    [["trade_date", "TEXT"], ["main_contract", "TEXT"], ["price", "REAL"], ["net_short", "REAL"],
+     ["d20", "REAL"], ["lvl", "REAL"], ["spd", "REAL"], ["future20", "REAL"], ["state", "TEXT"]],
+    SEAT.series.dates.map((d, i) => ({
+      trade_date: d, main_contract: SEAT.series.mainContract[i], price: num(SEAT.series.price[i]),
+      net_short: num(SEAT.series.net[i]), d20: num(SEAT.series.d20[i]), lvl: num(SEAT.series.lvl[i]),
+      spd: num(SEAT.series.spd[i]), future20: num(SEAT.series.future20[i]),
+      state: SEAT.series.state[i] == null ? null : stateLabel[SEAT.series.state[i]] || "其他",
+    })));
+
+  table("seat_monthly", "中粮席位月度持仓：空单/多单合计与净持仓（多−空，负数为净空）",
+    [["month", "TEXT"], ["short_total", "REAL"], ["long_total", "REAL"], ["net_position", "REAL"]],
+    SEAT.structure.monthly.map((m) => ({ month: m.month, short_total: num(m.short), long_total: num(m.long), net_position: num(m.net) })));
+
+  table("seat_contracts", "中粮席位分合约概览（有中粮持仓记录的合约）：存续区间、最新持仓、空单峰值与建仓/见顶后涨跌",
+    [["contract", "TEXT"], ["first_date", "TEXT"], ["last_date", "TEXT"], ["days", "INTEGER"],
+     ["last_short", "REAL"], ["last_long", "REAL"], ["last_net", "REAL"], ["peak_short", "REAL"],
+     ["peak_short_date", "TEXT"], ["build_pct", "REAL"], ["after_pct", "REAL"], ["is_main_ever", "INTEGER"]],
+    SEAT.contracts.map((c) => ({
+      contract: c.contract, first_date: c.firstDate, last_date: c.lastDate, days: c.days,
+      last_short: num(c.lastShort), last_long: num(c.lastLong), last_net: num(c.lastNet),
+      peak_short: num(c.peakShort), peak_short_date: c.peakShortDate,
+      build_pct: num(c.buildPct), after_pct: num(c.afterPct), is_main_ever: c.isMainEver,
+    })));
+
+  table("seat_05_table", "六个 05 合约建仓期与见顶后表现（建仓起点=空单首次≥5000手）",
+    [["symbol", "TEXT"], ["start_date", "TEXT"], ["peak_date", "TEXT"], ["peak_short", "REAL"],
+     ["build_pct", "REAL"], ["after_pct", "REAL"], ["is_current", "INTEGER"], ["last_date", "TEXT"]],
+    SEAT.contracts05.map((c) => ({
+      symbol: c.sym, start_date: c.startDate, peak_date: c.peakDate, peak_short: num(c.peakShort),
+      build_pct: num(c.buildPct), after_pct: num(c.afterPct), is_current: c.isCurrent ? 1 : 0, last_date: c.lastDate,
+    })));
+
+  table("seat_state_stats", "三种状态统计：样本交易日数、未来20日平均涨跌、胜率与分段数",
+    [["state_key", "INTEGER"], ["label", "TEXT"], ["days", "INTEGER"], ["segments", "INTEGER"],
+     ["avg_future20", "REAL"], ["win_rate", "REAL"], ["note", "TEXT"]],
+    SEAT.patterns.states.map((s) => ({
+      state_key: s.key, label: s.label, days: s.days, segments: s.segments,
+      avg_future20: num(s.avgFuture20), win_rate: num(s.winRate), note: s.desc,
+    })));
+
+  table("seat_quantile_groups", "全合约净空 20 日加空速度五分组：同期与未来 20 日涨跌",
+    [["grp", "TEXT"], ["n", "INTEGER"], ["past20_pct", "REAL"], ["future20_pct", "REAL"]],
+    SEAT.patterns.quantileGroups.map((g) => ({ grp: g.label, n: g.n, past20_pct: num(g.past20), future20_pct: num(g.future20) })));
+
+  const shareRows = [];
+  for (let i = 0; i < SEAT.share.dates.length; i++) {
+    for (const s of SEAT.share.series) {
+      if (s.values[i] != null) shareRows.push({ trade_date: SEAT.share.dates[i], contract: s.sym, share_pct: num(s.values[i]) });
+    }
+  }
+  table("seat_share", "中粮空单占前 20 名会员空单合计比重（%，近 100 个席位交易日）",
+    [["trade_date", "TEXT"], ["contract", "TEXT"], ["share_pct", "REAL"]], shareRows);
+
+  const cur = SEAT.patterns.current;
+  table("seat_summary", "中粮席位研究关键读数：最新净空、峰值、当前状态与相关性",
+    [["metric", "TEXT"], ["value", "TEXT"], ["note", "TEXT"]],
+    [
+      { metric: "最新合计净空", value: `${cur.netWan} 万手`, note: `${cur.date} · 规模水位 ${cur.lvlPct} 分位 · 加空速度 ${cur.spdPct} 分位` },
+      { metric: "当前状态", value: cur.stateLabel, note: cur.stateDesc },
+      { metric: "五年空单峰值", value: `${SEAT.summary.peakShort.wan} 万手`, note: SEAT.summary.peakShort.date },
+      { metric: "净空最深", value: `${Math.abs(SEAT.summary.peakNet.wan).toFixed(1)} 万手`, note: SEAT.summary.peakNet.date },
+      { metric: "20日加空 × 同期涨跌", value: String(SEAT.patterns.corr.d20Past20), note: "相关系数（原始数据复算，已订正原报告符号）" },
+      { metric: "20日加空 × 未来20日涨跌", value: String(SEAT.patterns.corr.d20Future20), note: "相关系数" },
+      { metric: "全样本未来20日平均", value: `${SEAT.patterns.baseline.avgFuture20}%`, note: `${SEAT.patterns.baseline.n} 个有效交易日` },
+      { metric: "样本区间", value: `${SEAT.sample.start} — ${SEAT.sample.end}`, note: `${SEAT.sample.contracts} 个合约 / ${SEAT.sample.contractDays} 个合约-交易日` },
+    ]);
+}
 
 // ========== 导出 ==========
 fs.mkdirSync(OUT_DIR, { recursive: true });

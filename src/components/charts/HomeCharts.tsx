@@ -25,10 +25,13 @@ export function useThemeColors() {
     };
     read();
     window.addEventListener("resize", read);
+    const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    mq?.addEventListener?.("change", read);
     const obs = new MutationObserver(read);
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     return () => {
       window.removeEventListener("resize", read);
+      mq?.removeEventListener?.("change", read);
       obs.disconnect();
     };
   }, []);
