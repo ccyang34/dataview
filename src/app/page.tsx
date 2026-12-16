@@ -9,13 +9,14 @@ import {
   ArrowUpRight,
   BarChart3,
   Calculator,
+  CalendarClock,
   Database,
   FlaskConical,
+  Globe,
   Landmark,
   Layers,
+  Newspaper,
   RefreshCw,
-  TrendingDown,
-  TrendingUp,
 } from "lucide-react";
 import {
   HistoryBlock,
@@ -26,6 +27,17 @@ import {
   SeatPositionChart,
   SeatSeries,
 } from "@/components/charts/HomeCharts";
+import {
+  BasisChart,
+  SeatTop20Chart,
+  SeatTop20Data,
+  SpreadRatioChart,
+  SpreadsData,
+  TermPoint,
+  TermStructureChart,
+  WarehouseChart,
+  WarehouseData,
+} from "@/components/charts/HomeExtraCharts";
 
 /* ---------------- 类型 ---------------- */
 interface Quote {
@@ -79,6 +91,33 @@ interface SeatResearchLite {
   highlight: { date: string; netWan: number; stateKey: number; stateLabel: string; lvlPct: number; spdPct: number };
 }
 
+interface GlobalQuote {
+  sym: string;
+  name: string;
+  price: number | null;
+  chgPct: number | null;
+  date: string | null;
+  time: string | null;
+  decimals: number;
+  ok: boolean;
+}
+
+interface ExtraResp {
+  success: boolean;
+  updatedAt?: string;
+  global: GlobalQuote[];
+  news: { title: string; time: string; date: string; url: string | null }[];
+  calendar: { date: string; daysUntil: number; label: string; desc: string }[];
+  extras: {
+    fetchDate: string | null;
+    updatedAt: string | null;
+    warehouse: WarehouseData | null;
+    spreads: SpreadsData | null;
+    termStructure: { date: string | null; Y: TermPoint[]; P: TermPoint[] } | null;
+    seatTop20: SeatTop20Data | null;
+  } | null;
+}
+
 /* ---------------- 工具 ---------------- */
 const UP_TEXT = "text-[#E24B4A]";
 const DOWN_TEXT = "text-[#1D9E75]";
@@ -92,6 +131,28 @@ const fmtPct = (v: number | null | undefined) =>
   v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
 const fmtSigned = (v: number | null | undefined, digits = 0) =>
   v == null ? "—" : `${v > 0 ? "+" : ""}${v.toLocaleString("zh-CN", { maximumFractionDigits: digits })}`;
+const fmtSignedFixed = (v: number | null | undefined, digits = 1) =>
+  v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(digits)}`;
+
+/** 取数组末尾两个有效数值（跳过 null） */
+function lastTwoNumeric(arr?: (number | null)[]): { last: number | null; prev: number | null; dateIdx: number } {
+  if (!arr?.length) return { last: null, prev: null, dateIdx: -1 };
+  let last: number | null = null;
+  let prev: number | null = null;
+  let lastIdx = -1;
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const v = arr[i];
+    if (v == null || !Number.isFinite(v)) continue;
+    if (last == null) {
+      last = v;
+      lastIdx = i;
+    } else {
+      prev = v;
+      break;
+    }
+  }
+  return { last, prev, dateIdx: lastIdx };
+}
 
 function lastTwoValues(rows: SeatRow[] | undefined, sym: string): { last: number | null; prev: number | null; date: string | null } {
   if (!rows?.length) return { last: null, prev: null, date: null };
@@ -213,6 +274,7 @@ export default function Home() {
   const [seatY, setSeatY] = useState<SeatRow[] | null>(null);
   const [seatP, setSeatP] = useState<SeatRow[] | null>(null);
   const [seatResearch, setSeatResearch] = useState<SeatResearchLite | null>(null);
+  const [extra, setExtra] = useState<ExtraResp | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshedAt, setRefreshedAt] = useState<string>("");
   const [allFailed, setAllFailed] = useState(false);
@@ -224,12 +286,13 @@ export default function Home() {
         .then((r) => r.json())
         .catch(() => null);
 
-    const [d, m, sy, sp, sr] = await Promise.all([
+    const [d, m, sy, sp, sr, ex] = await Promise.all([
       safeJson("/api/futures-dashboard"),
       safeJson("/api/crush-margin?recent=120"),
       safeJson("/api/position?type=Y"),
       safeJson("/api/position?type=P"),
       safeJson("/api/dce-seat-research?lite=1"),
+      safeJson("/api/oil-market-extra"),
     ]);
 
     let any = false;
@@ -251,6 +314,10 @@ export default function Home() {
     }
     if (sr?.success && sr.data) {
       setSeatResearch(sr.data);
+    }
+    if (ex?.success) {
+      setExtra(ex);
+      any = true;
     }
     setAllFailed(!any);
     setRefreshedAt(new Date().toLocaleTimeString("zh-CN", { hour12: false }));
@@ -275,6 +342,35 @@ export default function Home() {
   const seatSeries = useMemo(() => buildSeatSeries(seatY ?? undefined, seatP ?? undefined), [seatY, seatP]);
 
   const quoteDate = y5?.date ?? dash?.quotes.find((x) => x.ok)?.date ?? null;
+
+  /* ---- 扩展数据派生读数 ---- */
+  const ext = extra?.extras ?? null;
+  const warehouse = ext?.warehouse ?? null;
+  const spreads = ext?.spreads ?? null;
+  const term = ext?.termStructure ?? null;
+  const seatTop20 = ext?.seatTop20 ?? null;
+
+  const oilBasis = marginLatest?.soybeanOilBasis ?? null;
+  const oilBasisPrev = marginPrev?.soybeanOilBasis ?? null;
+  const oilBasisDelta = oilBasis != null && oilBasisPrev != null ? oilBasis - oilBasisPrev : null;
+  const mealBasis = marginLatest?.soybeanMealBasis ?? null;
+  const oilMealRatio = marginLatest?.spotOilMealRatio ?? null;
+  const basisRate = marginLatest?.oilBasisRate ?? null;
+
+  const ypLast = lastTwoNumeric(spreads?.yp);
+  const ypSpread =
+    y5?.price != null && p5?.price != null ? y5.price - p5.price : ypLast.last;
+  const ypDelta = ypLast.last != null && ypLast.prev != null ? ypLast.last - ypLast.prev : null;
+
+  const whY = lastTwoNumeric(warehouse?.Y);
+  const whP = lastTwoNumeric(warehouse?.P);
+  const whM = lastTwoNumeric(warehouse?.M);
+  const lotsToWanTon = (v: number | null) => (v == null ? null : v * 10 / 10000);
+
+  const stY = lastTwoNumeric(seatTop20?.Y2705?.net);
+  const stP = lastTwoNumeric(seatTop20?.P2705?.net);
+  const stM = lastTwoNumeric(seatTop20?.M2705?.net);
+  const stYDate = seatTop20?.Y2705?.dates?.[stY.dateIdx] ?? null;
 
   /* 研究报告列表 */
   const reports = useMemo(() => {
@@ -389,7 +485,7 @@ export default function Home() {
         )}
 
         {/* 核心指标 */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
           <KpiCard
             title="豆油 2705"
             tag="主力"
@@ -533,7 +629,127 @@ export default function Home() {
               )
             }
           />
+          <KpiCard
+            title="豆油基差"
+            tag="现货"
+            value={oilBasis != null ? fmtPrice(oilBasis) : "—"}
+            unit="元/吨"
+            delta={oilBasisDelta != null ? fmtSigned(Math.round(oilBasisDelta)) : undefined}
+            deltaNote="较前日"
+            deltaTone={oilBasisDelta == null ? "muted" : oilBasisDelta >= 0 ? "up" : "down"}
+            sub={
+              marginLatest ? (
+                <>
+                  豆粕基差 {mealBasis != null ? fmtPrice(mealBasis) : "—"} · 油粕比 {oilMealRatio != null ? oilMealRatio.toFixed(2) : "—"}
+                  <br />
+                  豆油基差率 {basisRate != null ? `${basisRate.toFixed(2)}%` : "—"} · {marginLatest.date}
+                </>
+              ) : (
+                "加载中..."
+              )
+            }
+          />
+          <KpiCard
+            title="豆棕价差"
+            tag="2705"
+            value={ypSpread != null ? fmtPrice(ypSpread) : "—"}
+            unit="元/吨"
+            delta={ypDelta != null ? fmtSigned(Math.round(ypDelta)) : undefined}
+            deltaNote="较前日"
+            deltaTone={ypDelta == null ? "muted" : ypDelta >= 0 ? "up" : "down"}
+            sub={
+              y5?.price != null && p5?.price != null ? (
+                <>
+                  豆油 {fmtPrice(y5.price)} − 棕榈油 {fmtPrice(p5.price)}
+                  <br />
+                  价差 = Y2705 − P2705 · {spreads?.dates?.[ypLast.dateIdx] ?? quoteDate ?? "—"}
+                </>
+              ) : (
+                "加载中..."
+              )
+            }
+          />
+          <KpiCard
+            title="豆油仓单"
+            tag="注册"
+            value={whY.last != null ? (whY.last * 10 / 10000).toFixed(1) : "—"}
+            unit="万吨"
+            delta={whY.last != null && whY.prev != null ? fmtSignedFixed((whY.last - whY.prev) * 10 / 10000, 1) : undefined}
+            deltaNote="较前日"
+            deltaTone={whY.last != null && whY.prev != null ? (whY.last - whY.prev >= 0 ? "up" : "down") : "muted"}
+            sub={
+              warehouse ? (
+                <>
+                  棕榈油 {lotsToWanTon(whP.last)?.toFixed(1) ?? "—"} · 豆粕 {lotsToWanTon(whM.last)?.toFixed(1) ?? "—"} 万吨
+                  <br />
+                  大商所注册仓单 · {warehouse.dates?.[whY.dateIdx] ?? "—"}
+                </>
+              ) : (
+                "加载中..."
+              )
+            }
+          />
+          <KpiCard
+            title="前20净持仓·豆油"
+            tag="2705"
+            value={stY.last != null ? `${stY.last > 0 ? "+" : ""}${(stY.last / 10000).toFixed(2)}` : "—"}
+            unit="万手"
+            delta={stY.last != null && stY.prev != null ? fmtSignedFixed((stY.last - stY.prev) / 10000, 2) : undefined}
+            deltaNote="万手（较前日）"
+            deltaTone={stY.last != null && stY.prev != null ? (stY.last - stY.prev >= 0 ? "up" : "down") : "muted"}
+            sub={
+              seatTop20 ? (
+                <>
+                  棕榈油 {stP.last != null ? `${stP.last > 0 ? "+" : ""}${(stP.last / 10000).toFixed(2)}` : "—"} · 豆粕{" "}
+                  {stM.last != null ? `${stM.last > 0 ? "+" : ""}${(stM.last / 10000).toFixed(2)}` : "—"} 万手
+                  <br />
+                  前 20 会员多单−空单 · {stYDate ?? "—"}
+                </>
+              ) : (
+                "加载中..."
+              )
+            }
+          />
         </div>
+
+        {/* 外盘定价锚 */}
+        {extra?.global?.length ? (
+          <section>
+            <div className="flex items-end justify-between gap-2 mb-2">
+              <h2 className="text-sm font-bold flex items-center gap-1.5">
+                <Globe className="w-4 h-4 text-[var(--primary)]" />
+                外盘定价锚
+              </h2>
+              <span className="text-[10px] text-[var(--muted)]">外盘期货与汇率实时 · 红涨绿跌</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+              {extra.global.map((g) => (
+                <div key={g.sym} className="card px-3 py-2.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-medium text-[var(--muted)] truncate">{g.name}</span>
+                    <span className="text-[9px] text-[var(--muted)] shrink-0">{g.sym}</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-base font-bold tracking-tight truncate">
+                      {g.price != null
+                        ? g.price.toLocaleString("zh-CN", {
+                            minimumFractionDigits: g.decimals,
+                            maximumFractionDigits: g.decimals,
+                          })
+                        : "—"}
+                    </span>
+                    <span className={`text-[11px] font-semibold shrink-0 ${toneCls(g.chgPct)}`}>
+                      {g.chgPct != null ? `${g.chgPct > 0 ? "+" : ""}${g.chgPct.toFixed(2)}%` : "—"}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[9px] text-[var(--muted)] truncate">
+                    {g.date ?? ""} {g.time ?? ""}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {/* 图表区 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -565,6 +781,56 @@ export default function Home() {
               <div className="h-[270px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
             )}
           </ChartPanel>
+          <ChartPanel title="期限结构（豆油 / 棕榈油）" note={term?.date ? `活跃月份收盘 · ${term.date}` : "加载中"}>
+            {term && (term.Y.length || term.P.length) ? (
+              <TermStructureChart ys={term.Y} ps={term.P} />
+            ) : (
+              <div className="h-[270px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
+            )}
+          </ChartPanel>
+          <ChartPanel title="现货基差走势" note={margin?.length ? `豆油 / 豆粕 · 近 ${margin.length} 个交易日` : "加载中"}>
+            {margin?.length ? (
+              <BasisChart data={margin} />
+            ) : (
+              <div className="h-[270px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
+            )}
+          </ChartPanel>
+          <ChartPanel title="豆棕价差与油粕比" note="豆棕 Y2705−P2705 · 油粕比（现货）">
+            {spreads || margin?.length ? (
+              <SpreadRatioChart spreads={spreads} margin={margin} />
+            ) : (
+              <div className="h-[270px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
+            )}
+          </ChartPanel>
+          <ChartPanel
+            title="大商所注册仓单"
+            note={warehouse?.dates?.length ? `豆油 / 棕榈油 / 豆粕 · ${warehouse.dates.length} 个交易日` : "加载中"}
+          >
+            {warehouse?.dates?.length ? (
+              <WarehouseChart data={warehouse} />
+            ) : (
+              <div className="h-[270px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
+            )}
+          </ChartPanel>
+        </div>
+
+        {/* 前 20 会员净持仓 */}
+        <div className="card p-3.5 sm:p-4">
+          <div className="flex items-baseline justify-between gap-2 mb-0.5">
+            <h3 className="text-sm font-bold">前 20 名会员净持仓（主力合约）</h3>
+            <span className="text-[10px] text-[var(--muted)]">
+              {seatTop20
+                ? `多单−空单 · 近 ${seatTop20.Y2705?.dates?.length ?? 0} 个交易日 · 截至 ${seatTop20.Y2705?.dates?.slice(-1)[0] ?? "—"}`
+                : "加载中"}
+            </span>
+          </div>
+          <div className="mt-1">
+            {seatTop20 ? (
+              <SeatTop20Chart data={seatTop20} />
+            ) : (
+              <div className="h-[290px] flex items-center justify-center text-xs text-[var(--muted)]">加载中...</div>
+            )}
+          </div>
         </div>
 
         {/* 形态预判状态条 */}
@@ -621,6 +887,74 @@ export default function Home() {
           </div>
         )}
 
+        {/* 油脂快讯与数据日历 */}
+        {extra && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="card p-4 lg:col-span-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <h2 className="text-sm font-bold flex items-center gap-1.5">
+                  <Newspaper className="w-4 h-4 text-[var(--primary)]" />
+                  油脂快讯
+                </h2>
+                <span className="text-[10px] text-[var(--muted)]">
+                  东方财富关键词资讯 · 豆油 / 棕榈油 / 豆粕 / 大豆 / 油脂 / 菜籽油
+                </span>
+              </div>
+              {extra.news?.length ? (
+                <ul className="mt-2.5 divide-y divide-[var(--border)]">
+                  {extra.news.map((n, i) => (
+                    <li key={i} className="py-1.5 flex items-start gap-2 text-[12px] leading-snug">
+                      <span className="shrink-0 text-[10px] text-[var(--muted)] tabular-nums mt-0.5">
+                        {n.date} {n.time}
+                      </span>
+                      {n.url ? (
+                        <a
+                          href={n.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:text-[var(--primary)] transition-colors"
+                        >
+                          {n.title}
+                        </a>
+                      ) : (
+                        <span>{n.title}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="mt-3 text-xs text-[var(--muted)]">暂无匹配快讯</div>
+              )}
+            </div>
+            <div className="card p-4">
+              <h2 className="text-sm font-bold flex items-center gap-1.5">
+                <CalendarClock className="w-4 h-4 text-[var(--primary)]" />
+                数据发布日历
+              </h2>
+              {extra.calendar?.length ? (
+                <ul className="mt-2.5 space-y-2">
+                  {extra.calendar.map((c, i) => (
+                    <li key={i} className="flex items-start gap-2.5">
+                      <span className="shrink-0 w-11 text-[11px] font-semibold tabular-nums">{c.date.slice(5)}</span>
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-medium leading-tight">{c.label}</div>
+                        <div className="text-[10px] text-[var(--muted)] mt-0.5">
+                          {c.desc} · {c.daysUntil === 0 ? "今天" : c.daysUntil === 1 ? "明天" : `${c.daysUntil} 天后`}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="mt-3 text-xs text-[var(--muted)]">暂无</div>
+              )}
+              <div className="mt-3 pt-2 border-t border-[var(--border)] text-[10px] text-[var(--muted)]">
+                按固定发布节奏推算，节假日可能顺延
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* 研究报告列表 */}
         <section>
           <div className="flex items-end justify-between gap-2 mb-3">
@@ -669,7 +1003,7 @@ export default function Home() {
       <footer className="border-t border-[var(--border)] py-6 px-4 text-[11px] text-[var(--muted)]">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>
-            DATAVIEW · 油脂期货研究 · 行情来自新浪财经期货日线，榨利与席位持仓来自公开数据接口
+            DATAVIEW · 油脂期货研究 · 行情来自新浪财经，榨利来自公开数据接口，仓单来自东方财富，外盘/快讯来自新浪财经
           </span>
           <span className="opacity-70">数据仅供研究参考，不构成投资建议</span>
         </div>

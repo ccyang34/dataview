@@ -24,6 +24,8 @@ const PALM = JSON.parse(fs.readFileSync(path.join(DATA, "palm-oil-p01.json"), "u
 const RES = JSON.parse(fs.readFileSync(path.join(DATA, "oil-shape-research.json"), "utf-8"));
 const SEAT_FILE = path.join(DATA, "dce-seat-research.json");
 const SEAT = fs.existsSync(SEAT_FILE) ? JSON.parse(fs.readFileSync(SEAT_FILE, "utf-8")) : null;
+const EXTRAS_FILE = path.join(DATA, "oil-extras.json");
+const EXTRAS = fs.existsSync(EXTRAS_FILE) ? JSON.parse(fs.readFileSync(EXTRAS_FILE, "utf-8")) : null;
 
 const num = (v) => (v == null || v === "" ? null : typeof v === "number" ? v : Number(v));
 const SQL = await initSqlJs();
@@ -58,6 +60,7 @@ const meta = {
     { name: "棕榈油主力分析", file: "palm-oil-p01.json", updated_at: PALM.updated_at, source: PALM.source },
     { name: "油脂形态研究", file: "oil-shape-research.json", updated_at: RES.updated_at, source: RES.source },
     ...(SEAT ? [{ name: "中粮席位研究", file: "dce-seat-research.json", updated_at: SEAT.updated_at, source: SEAT.source }] : []),
+    ...(EXTRAS ? [{ name: "油脂市场扩展数据", file: "oil-extras.json", updated_at: EXTRAS.updated_at, source: EXTRAS.note }] : []),
   ],
   window_rule: SOY.window_rule,
   tables: [],
@@ -422,6 +425,49 @@ if (SEAT) {
       { metric: "全样本未来20日平均", value: `${SEAT.patterns.baseline.avgFuture20}%`, note: `${SEAT.patterns.baseline.n} 个有效交易日` },
       { metric: "样本区间", value: `${SEAT.sample.start} — ${SEAT.sample.end}`, note: `${SEAT.sample.contracts} 个合约 / ${SEAT.sample.contractDays} 个合约-交易日` },
     ]);
+}
+
+// ========== 17. 油脂市场扩展数据（免费公开源） ==========
+if (EXTRAS) {
+  const w = EXTRAS.warehouse;
+  if (w?.dates?.length) {
+    table("warehouse_receipts", "大商所注册仓单（手）：豆油(Y) / 棕榈油(P) / 豆粕(M) 每日注册仓单量",
+      [["trade_date", "TEXT"], ["y_lots", "REAL"], ["p_lots", "REAL"], ["m_lots", "REAL"]],
+      w.dates.map((d, i) => ({ trade_date: d, y_lots: num(w.Y?.[i]), p_lots: num(w.P?.[i]), m_lots: num(w.M?.[i]) })));
+  }
+  const sp = EXTRAS.spreads;
+  if (sp?.dates?.length) {
+    table("spreads_daily", "豆油/棕榈油/豆粕 2705 收盘与豆棕价差、油粕比（近 120 个交易日）",
+      [["trade_date", "TEXT"], ["y_close", "REAL"], ["p_close", "REAL"], ["m_close", "REAL"], ["yp_spread", "REAL"], ["ym_ratio", "REAL"]],
+      sp.dates.map((d, i) => ({
+        trade_date: d, y_close: num(sp.Y?.[i]), p_close: num(sp.P?.[i]), m_close: num(sp.M?.[i]),
+        yp_spread: num(sp.yp?.[i]), ym_ratio: num(sp.ym?.[i]),
+      })));
+  }
+  const ts = EXTRAS.termStructure;
+  if (ts) {
+    const rows = [];
+    for (const [variety, arr] of [["豆油", ts.Y ?? []], ["棕榈油", ts.P ?? []]]) {
+      for (const p of arr) {
+        rows.push({ variety, contract: p.sym, trade_date: ts.date, price: num(p.price), chg_pct: num(p.chgPct), oi: num(p.oi), volume: num(p.volume) });
+      }
+    }
+    table("term_structure", "豆油 / 棕榈油期限结构：全部活跃月份最新收盘、涨跌幅、持仓与成交",
+      [["variety", "TEXT"], ["contract", "TEXT"], ["trade_date", "TEXT"], ["price", "REAL"], ["chg_pct", "REAL"], ["oi", "REAL"], ["volume", "REAL"]],
+      rows);
+  }
+  const st = EXTRAS.seatTop20;
+  if (st) {
+    const rows = [];
+    for (const [sym, obj] of Object.entries(st)) {
+      (obj.dates ?? []).forEach((d, i) => {
+        rows.push({ sym, trade_date: d, long_total: num(obj.long?.[i]), short_total: num(obj.short?.[i]), net_position: num(obj.net?.[i]) });
+      });
+    }
+    table("seat_top20_net", "前 20 名会员净持仓（多单合计−空单合计，正数为净多、负数为净空）：Y2705 / P2705 / M2705",
+      [["sym", "TEXT"], ["trade_date", "TEXT"], ["long_total", "REAL"], ["short_total", "REAL"], ["net_position", "REAL"]],
+      rows);
+  }
 }
 
 // ========== 导出 ==========

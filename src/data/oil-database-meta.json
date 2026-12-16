@@ -2,7 +2,7 @@
   "database": "oil-research.sqlite",
   "title": "油脂研究数据库",
   "description": "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，以及中粮期货席位豆油持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
-  "generated_at": "2026-12-16T12:07:29.978Z",
+  "generated_at": "2026-12-16T12:23:55.929Z",
   "sources": [
     {
       "name": "豆油主力分析",
@@ -27,6 +27,12 @@
       "file": "dce-seat-research.json",
       "updated_at": "2026-12-16T12:04:35.781Z",
       "source": "大商所前20名会员持仓（新浪财经同步）+ 新浪期货日线"
+    },
+    {
+      "name": "油脂市场扩展数据",
+      "file": "oil-extras.json",
+      "updated_at": "2026-12-16T12:21:14.917Z",
+      "source": "仓单/期限结构/价差/前20净持仓均来自公开免费源（新浪期货、新浪会员持仓页、东方财富仓单）"
     }
   ],
   "window_rule": "对称主力期: 01合约8月~次年1月; 05合约12月~次年5月; 09合约4月~9月",
@@ -42,7 +48,7 @@
         "updated_at:TEXT",
         "window_rule:TEXT"
       ],
-      "rows": 4
+      "rows": 5
     },
     {
       "name": "contracts",
@@ -559,6 +565,56 @@
         "note:TEXT"
       ],
       "rows": 8
+    },
+    {
+      "name": "warehouse_receipts",
+      "comment": "大商所注册仓单（手）：豆油(Y) / 棕榈油(P) / 豆粕(M) 每日注册仓单量",
+      "columns": [
+        "trade_date:TEXT",
+        "y_lots:REAL",
+        "p_lots:REAL",
+        "m_lots:REAL"
+      ],
+      "rows": 67
+    },
+    {
+      "name": "spreads_daily",
+      "comment": "豆油/棕榈油/豆粕 2705 收盘与豆棕价差、油粕比（近 120 个交易日）",
+      "columns": [
+        "trade_date:TEXT",
+        "y_close:REAL",
+        "p_close:REAL",
+        "m_close:REAL",
+        "yp_spread:REAL",
+        "ym_ratio:REAL"
+      ],
+      "rows": 120
+    },
+    {
+      "name": "term_structure",
+      "comment": "豆油 / 棕榈油期限结构：全部活跃月份最新收盘、涨跌幅、持仓与成交",
+      "columns": [
+        "variety:TEXT",
+        "contract:TEXT",
+        "trade_date:TEXT",
+        "price:REAL",
+        "chg_pct:REAL",
+        "oi:REAL",
+        "volume:REAL"
+      ],
+      "rows": 17
+    },
+    {
+      "name": "seat_top20_net",
+      "comment": "前 20 名会员净持仓（多单合计−空单合计，正数为净多、负数为净空）：Y2705 / P2705 / M2705",
+      "columns": [
+        "sym:TEXT",
+        "trade_date:TEXT",
+        "long_total:REAL",
+        "short_total:REAL",
+        "net_position:REAL"
+      ],
+      "rows": 247
     }
   ]
 }

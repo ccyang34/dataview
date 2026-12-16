@@ -57,6 +57,10 @@ export interface MarginPoint {
   soybeanOilPrice: number;
   soybeanMealPrice: number;
   soybeanNo2Price: number;
+  soybeanOilBasis?: number;
+  soybeanMealBasis?: number;
+  spotOilMealRatio?: number;
+  oilBasisRate?: number;
 }
 
 export function MarginTrendChart({ data }: { data: MarginPoint[] }) {

@@ -1,0 +1,37 @@
+name: Update Oil Market Extras (Warehouse / Term Structure / Spreads / Seat Top20)
+
+on:
+  schedule:
+    # 交易日北京时间 18:30 (UTC 10:30) 拉取仓单/主力收盘/期限结构/前20会员持仓
+    - cron: '30 10 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch extras & rebuild JSON
+        run: node scripts/update-oil-extras.mjs
+
+      - name: Commit & push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/data/oil-extras.json
+          if git diff --cached --quiet; then
+            echo "No data changes, skip commit."
+          else
+            git commit -m "chore: update oil market extras (warehouse/spreads/term/seat20) $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
