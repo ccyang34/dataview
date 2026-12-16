@@ -31,7 +31,7 @@ const TOC: TocItem[] = [
   { id: "corr", label: "同期相关 vs 未来相关", group: "持仓与价格" },
   { id: "rolling", label: "滚动相关与分年度", group: "持仓与价格" },
   { id: "groups", label: "五分组：过去准、未来无梯度", group: "持仓与价格" },
-  { id: "deviation", label: "空仓偏离度：均值±2σ 轨道与趋势", group: "持仓与价格" },
+  { id: "deviation", label: "净空偏离度：均值±2σ 轨道与趋势", group: "持仓与价格" },
   { id: "crowding", label: "净空水位、占比与合约分布", group: "拥挤度与结构" },
   { id: "caveats", label: "五个必须扣掉的水分", group: "局限与用法" },
   { id: "method", label: "口径、怎么用与更新", group: "局限与用法" },
@@ -146,7 +146,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
   const devC = deviation.members.comb;
   const devAll = [devJ, devG, devC];
   const zoneText = (z: "above" | "inside" | "below") =>
-    z === "above" ? "上轨外（空仓拥挤）" : z === "below" ? "下轨外（空仓极低）" : "轨内（±2σ 内）";
+    z === "above" ? "上轨外（净空拥挤）" : z === "below" ? "下轨外（净空极低）" : "轨内（±2σ 内）";
 
   const rollJ = useMemo(() => summarize(rolling.jpm), [rolling]);
   const rollG = useMemo(() => summarize(rolling.gs), [rolling]);
@@ -540,12 +540,12 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
 
   const yearlyRows = yearly.filter((y) => y.jpm.n >= 50);
 
-  /* ================= 图 6：空仓数量与 20 日均值 ± 2σ 轨道（轨内区域着色） ================= */
+  /* ================= 图 6：净空单与 20 日均值 ± 2σ 轨道（轨内区域着色，右轴主力收盘价） ================= */
   const devBandOption = useMemo(() => {
     const S = deviation.series;
     const mk = (m: PalmBandMember, color: string) => {
       const w = (v: number | null) => (v == null ? null : Math.round(v / 100) / 100); // 手 → 万手
-      const short = S[`${m.key}_short`].map(w);
+      const net = S[`${m.key}_net`].map(w);
       const mid = S[`${m.key}_mid`].map(w);
       const upper = S[`${m.key}_upper`].map(w);
       const lower = S[`${m.key}_lower`].map(w);
@@ -553,6 +553,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
         lo == null || upper[i] == null ? null : Math.round((upper[i]! - lo) * 100) / 100
       );
       const zs = S[`${m.key}_z`];
+      const price = history.price;
       return {
         backgroundColor: "transparent",
         textStyle: { color: t.fg, fontFamily: "inherit" },
@@ -568,25 +569,27 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
               z == null
                 ? "—"
                 : z >= deviation.k
-                  ? "上轨外（空仓拥挤）"
+                  ? "上轨外（净空拥挤）"
                   : z <= -deviation.k
-                    ? "下轨外（空仓极低）"
+                    ? "下轨外（净空极低）"
                     : "轨内（±2σ 内）";
             return [
               `<b>${S.dates[i]}</b>`,
-              `${m.name}空仓：${short[i] == null ? "—" : short[i] + " 万手"}`,
+              `${m.name}净空：${net[i] == null ? "—" : net[i] + " 万手"}`,
               `中轨（20日均值）：${mid[i] ?? "—"} 万手`,
               `上轨 +2σ：${upper[i] ?? "—"} 万手 · 下轨 −2σ：${lower[i] ?? "—"} 万手`,
               `偏离度 z：${z == null ? "—" : `${z > 0 ? "+" : ""}${z.toFixed(2)}σ`} · ${zone}`,
+              `主力收盘：${price[i] == null ? "—" : Math.round(price[i]) + " 元/吨"}`,
             ].join("<br/>");
           },
         },
         legend: {
-          data: [`${m.name}空仓`, "中轨（20日均值）", "上轨 +2σ", "下轨 −2σ"],
+          data: ["净空", "中轨（20日均值）", "上轨 +2σ", "下轨 −2σ", "主力收盘"],
           top: 0,
-          textStyle: { color: t.muted, fontSize: 11 },
+          itemGap: 8,
+          textStyle: { color: t.muted, fontSize: 10 },
         },
-        grid: { left: 52, right: 16, top: 52, bottom: 26 },
+        grid: { left: 52, right: 52, top: 64, bottom: 26 },
         xAxis: {
           type: "category",
           data: S.dates,
@@ -595,14 +598,24 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           axisLine: { lineStyle: { color: t.border } },
           axisTick: { show: false },
         },
-        yAxis: {
-          type: "value",
-          name: "空仓（万手）",
-          nameTextStyle: { color: t.muted, fontSize: 10 },
-          scale: true,
-          axisLabel: { color: t.muted, fontSize: 10 },
-          splitLine: { lineStyle: { color: t.split } },
-        },
+        yAxis: [
+          {
+            type: "value",
+            name: "净空（万手）",
+            nameTextStyle: { color: t.muted, fontSize: 10 },
+            scale: true,
+            axisLabel: { color: t.muted, fontSize: 10 },
+            splitLine: { lineStyle: { color: t.split } },
+          },
+          {
+            type: "value",
+            name: "元/吨",
+            nameTextStyle: { color: t.muted, fontSize: 10 },
+            scale: true,
+            axisLabel: { color: t.muted, fontSize: 10 },
+            splitLine: { show: false },
+          },
+        ],
         series: [
           {
             name: "__band_lo",
@@ -631,9 +644,10 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             z: 1,
           },
           {
-            name: `${m.name}空仓`,
+            name: "净空",
             type: "line",
-            data: short,
+            data: net,
+            yAxisIndex: 0,
             symbol: "none",
             connectNulls: true,
             lineStyle: { width: 1.5, color },
@@ -644,6 +658,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             name: "中轨（20日均值）",
             type: "line",
             data: mid,
+            yAxisIndex: 0,
             symbol: "none",
             connectNulls: true,
             lineStyle: { width: 1.1, color: t.muted, type: "dashed" },
@@ -654,6 +669,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             name: "上轨 +2σ",
             type: "line",
             data: upper,
+            yAxisIndex: 0,
             symbol: "none",
             connectNulls: true,
             lineStyle: { width: 1, color: "#C0392B", type: "dotted", opacity: 0.75 },
@@ -664,25 +680,38 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             name: "下轨 −2σ",
             type: "line",
             data: lower,
+            yAxisIndex: 0,
             symbol: "none",
             connectNulls: true,
             lineStyle: { width: 1, color: "#2E8B57", type: "dotted", opacity: 0.75 },
             itemStyle: { color: "#2E8B57" },
             z: 2,
           },
+          {
+            name: "主力收盘",
+            type: "line",
+            data: price,
+            yAxisIndex: 1,
+            symbol: "none",
+            showSymbol: false,
+            connectNulls: true,
+            lineStyle: { width: 1.3, color: t.fg, opacity: 0.55 },
+            itemStyle: { color: t.fg },
+            z: 2,
+          },
         ],
       };
     };
     return { jpm: mk(devJ, PALM_JPM), gs: mk(devG, PALM_GS) };
-  }, [deviation, devJ, devG, t]);
+  }, [deviation, devJ, devG, history.price, t]);
 
   /* ================= 图 7：按 |z| 分档 → 未来 20 日绝对涨跌 / 趋势效率 ================= */
   const devTierOption = useMemo(() => {
     const tierLabels = ["常态\n|z|<0.5", "0.5–1σ", "1–1.5σ", "1.5–2σ", "极端\n≥2σ"];
     const defs = [
-      { name: "摩根空仓", sig: devJ, color: PALM_JPM },
-      { name: "高盛空仓", sig: devG, color: PALM_GS },
-      { name: "两家合计空仓", sig: devC, color: t.fg },
+      { name: "摩根净空", sig: devJ, color: PALM_JPM },
+      { name: "高盛净空", sig: devG, color: PALM_GS },
+      { name: "两家合计净空", sig: devC, color: t.fg },
     ];
     const make = (mode: "abs" | "er") => {
       const base = mode === "abs" ? devBase.absF20 : devBase.er20;
@@ -861,7 +890,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                 <br />
                 五分组未来 20 日收益没有单调梯度；把外资调仓当「领先信号」在统计上站不住。
                 <br />
-                偏离度检验（PART 05）：空仓数量偏离到均值 ± 2σ 轨道外后，未来 20 日趋势效率反而更低，上轨外（空仓拥挤）更震荡、下轨外（空仓极低）偏修复反弹——高偏离不是趋势起点。
+                偏离度检验（PART 05）：净空单（空单 − 多单）偏离到均值 ± 2σ 轨道外后，未来 20 日趋势效率反而更低，上轨外（净空拥挤）偏弱且更震荡、下轨外（净空极低）偏修复反弹——高偏离不是趋势起点。
               </p>
             </div>
             <div className="card p-4">
@@ -1236,20 +1265,21 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           </div>
         </Card>
 
-        {/* ================= PART 05 空仓数量偏离度（均值 ± 2σ 轨道）与未来趋势 ================= */}
+        {/* ================= PART 05 净空单偏离度（均值 ± 2σ 轨道）与未来趋势 ================= */}
         <Card
           id="deviation"
           tag="PART 05"
-          title="空仓数量偏离度（均值 ± 2σ 轨道）：偏离到轨道外，反而更少走出趋势"
+          title="净空单偏离度（均值 ± 2σ 轨道）：偏离到轨道外，反而更少走出趋势"
           desc={
             <>
               口径按「均值走势 ± {deviation.k}σ 上下轨」重做：对摩根 / 高盛 / 两家合计的
-              <b className="text-[var(--foreground)]">空仓数量（空单持仓量，手）</b>逐日序列，中轨 = 过去 {deviation.window} 个席位交易日均值，上轨 = 中轨 + {deviation.k}σ、下轨 = 中轨 −{" "}
-              {deviation.k}σ（σ 为同期总体标准差，布林带经典 20 日 / 2 倍参数），上下轨之间是常态区；偏离度 z =（空仓 − 中轨）/ σ，z ≥ +{deviation.k} 即突破上轨（空仓拥挤），z ≤ −{deviation.k}{" "}
-              即跌破下轨（空仓极低）；另以 {deviation.windows.filter((w) => w !== deviation.window).join(" / ")} 日窗口做稳健性对照。未来 20 日趋势用平均绝对涨跌 |f20| 与趋势效率 ER（0 = 来回震荡，1 = 单边到底），全样本{" "}
+              <b className="text-[var(--foreground)]">净空单（空单 − 多单，已扣掉两家自己的多单；正 = 净空、负 = 净多）</b>逐日序列，中轨 = 过去 {deviation.window} 个席位交易日均值，上轨 = 中轨 + {deviation.k}σ、下轨 = 中轨 −{" "}
+              {deviation.k}σ（σ 为同期总体标准差，布林带经典 20 日 / 2 倍参数），上下轨之间是常态区；偏离度 z =（净空 − 中轨）/ σ，z ≥ +{deviation.k} 即突破上轨（净空拥挤），z ≤ −{deviation.k}{" "}
+              即跌破下轨（净空极低 / 转净多）；另以 {deviation.windows.filter((w) => w !== deviation.window).join(" / ")} 日窗口做稳健性对照。未来 20 日趋势用平均绝对涨跌 |f20| 与趋势效率 ER（0 = 来回震荡，1 = 单边到底），全样本{" "}
               {devBase.n} 天基线 |f20| {f2(devBase.absF20)}%、ER {f3(devBase.er20)}。检验结果：偏离轨道并不带出趋势——
-              <b className="text-[var(--foreground)]">上轨外（空仓拥挤）之后未来 20 日反而更震荡</b>（摩根 ER {f3(devJ.zones.above.er20)} vs 轨内 {f3(devJ.zones.inside.er20)}），
-              <b className="text-[var(--foreground)]">下轨外（空仓极低）之后多为修复反弹</b>（合计平均 {fmtPct(devC.zones.below.avgF20)}、胜率 {devC.zones.below.winRate}%，但 ER 仅 {f3(devC.zones.below.er20)}）。
+              <b className="text-[var(--foreground)]">上轨外（净空拥挤）之后未来 20 日反而更震荡、平均收益为负</b>（摩根 ER {f3(devJ.zones.above.er20)} vs 轨内 {f3(devJ.zones.inside.er20)}，平均{" "}
+              {fmtPct(devJ.zones.above.avgF20)}），
+              <b className="text-[var(--foreground)]">下轨外（净空极低）之后偏修复反弹</b>（合计平均 {fmtPct(devC.zones.below.avgF20)}、胜率 {devC.zones.below.winRate}%，但 ER 仅 {f3(devC.zones.below.er20)}，不高于基线）。
             </>
           }
         >
@@ -1257,38 +1287,40 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             <div className="rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
               <div className="text-[11px] font-semibold">直接回答：偏离轨道 ≠ 走出趋势</div>
               <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed">
-                上轨外 z≥+{deviation.k}（空仓拥挤）：摩根未来 20 日 |f20| {f2(devJ.zones.above.absF20)}% vs 轨内 {f2(devJ.zones.inside.absF20)}%，ER {f3(devJ.zones.above.er20)} vs{" "}
+                上轨外 z≥+{deviation.k}（净空拥挤）：摩根未来 20 日 |f20| {f2(devJ.zones.above.absF20)}% vs 轨内 {f2(devJ.zones.inside.absF20)}%，ER {f3(devJ.zones.above.er20)} vs{" "}
                 {f3(devJ.zones.inside.er20)}（vs 常态区 |z|&lt;0.5：Δ|f20| {fmtSigned(devJ.bootstrap.above.abs.diff, 2)}%，95%CI {f2(devJ.bootstrap.above.abs.ciLow)} ~{" "}
                 {f2(devJ.bootstrap.above.abs.ciHigh)}；ΔER {fmtSigned(devJ.bootstrap.above.er.diff, 3)}，95%CI {f3(devJ.bootstrap.above.er.ciLow)} ~ {f3(devJ.bootstrap.above.er.ciHigh)}，不跨 0）。
                 高盛 ER {f3(devG.zones.above.er20)} vs 轨内 {f3(devG.zones.inside.er20)}；两家合计 {f3(devC.zones.above.er20)} vs {f3(devC.zones.inside.er20)}。未来 40 日也不放大（合计上轨外 |f40|{" "}
-                {f2(devC.horizons[3].above.absF)}% vs 常态 {f2(devC.horizons[3].calm.absF)}%）。
+                {f2(devC.horizons[3].above.absF)}% vs 常态 {f2(devC.horizons[3].calm.absF)}%）；20 / 60 / 120 / 250 日四个窗口、三个主体共 12 组，上轨外 ER 全部低于同窗口常态区。
                 <br />
-                下轨外 z≤−{deviation.k}（空仓极低）：合计未来 20 日平均 {fmtPct(devC.zones.below.avgF20)}、胜率 {devC.zones.below.winRate}%，摩根 {fmtPct(devJ.zones.below.avgF20)}（{devJ.zones.below.winRate}%）、高盛{" "}
-                {fmtPct(devG.zones.below.avgF20)}（{devG.zones.below.winRate}%）；但 |f20| {f2(devC.zones.below.absF20)}% 与 ER {f3(devC.zones.below.er20)} 都不高于基线——是修复反弹，不是单边趋势。
+                下轨外 z≤−{deviation.k}（净空极低）：合计未来 20 日平均 {fmtPct(devC.zones.below.avgF20)}、胜率 {devC.zones.below.winRate}%，摩根 {fmtPct(devJ.zones.below.avgF20)}（{devJ.zones.below.winRate}%）、高盛{" "}
+                {fmtPct(devG.zones.below.avgF20)}（{devG.zones.below.winRate}%）；但 |f20| {f2(devC.zones.below.absF20)}% 与 ER {f3(devC.zones.below.er20)} 都不高于基线——是修复反弹，不是单边趋势。高盛下轨外 40 日 |f40|{" "}
+                {f2(devG.horizons[3].below.absF)}%、平均 {fmtPct(devG.horizons[3].below.avgF)}、胜率 {devG.horizons[3].below.winRate}%，是唯一略强的组合（n={devG.horizons[3].below.n}），但仍是反弹幅度而非效率。
               </p>
             </div>
             <div className="rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
-              <div className="text-[11px] font-semibold">为什么：空仓偏离是「追着价格走」的结果</div>
+              <div className="text-[11px] font-semibold">为什么：净空偏离是「追着价格走」的结果</div>
               <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed">
-                上轨外时过去 20 日平均涨跌：摩根 {fmtPct(devJ.zones.above.avgPast20)}、高盛 {fmtPct(devG.zones.above.avgPast20)}、合计 {fmtPct(devC.zones.above.avgPast20)}（跌完才把空仓堆到上轨外）；下轨外时过去 20 日平均{" "}
-                {fmtPct(devJ.zones.below.avgPast20)} / {fmtPct(devG.zones.below.avgPast20)} / {fmtPct(devC.zones.below.avgPast20)}（涨完空头撤离到下轨外）。空仓数量是同步 / 滞后变量：等它偏离到 ±2σ
+                上轨外时过去 20 日平均涨跌：摩根 {fmtPct(devJ.zones.above.avgPast20)}、高盛 {fmtPct(devG.zones.above.avgPast20)}、合计 {fmtPct(devC.zones.above.avgPast20)}（跌完或涨不动时，净空才堆到上轨外）；下轨外时过去 20 日平均{" "}
+                {fmtPct(devJ.zones.below.avgPast20)} / {fmtPct(devG.zones.below.avgPast20)} / {fmtPct(devC.zones.below.avgPast20)}（涨完净空撤到下轨外）。净空是同步 / 滞后变量：等它偏离到 ±2σ
                 轨道外，价格那一段往往已经走完，后面更容易震荡消化。不重叠 20 日子样本里，极端 |z|≥{deviation.k} 组未来 20 日 |f20| 高于常态组的次数只有 {devJ.offsets.ext.absHigher}/{devJ.offsets.ext.usable}（摩根）、{" "}
-                {devG.offsets.ext.absHigher}/{devG.offsets.ext.usable}（高盛）、{devC.offsets.ext.absHigher}/{devC.offsets.ext.usable}（合计）——多数子样本里反而更低。
+                {devG.offsets.ext.absHigher}/{devG.offsets.ext.usable}（高盛）、{devC.offsets.ext.absHigher}/{devC.offsets.ext.usable}（合计）；ER 高于常态组 {devJ.offsets.ext.erHigher}/{devJ.offsets.ext.usable}、{devG.offsets.ext.erHigher}/{devG.offsets.ext.usable}、{" "}
+                {devC.offsets.ext.erHigher}/{devC.offsets.ext.usable}——多数子样本里并不更高。
               </p>
             </div>
             <div className="rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
               <div className="text-[11px] font-semibold">当前轨道读数（{devJ.latest.date}）</div>
               <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed">
-                摩根空仓 {fmtInt(devJ.latest.short)} 手，中轨 {fmtInt(devJ.latest.mid)} / 上轨 {fmtInt(devJ.latest.upper)} / 下轨 {fmtInt(devJ.latest.lower)}，z {fz(devJ.latest.z)}——{zoneText(devJ.latest.zone)}、接近上轨。
-                高盛空仓 {fmtInt(devG.latest.short)} 手，中轨 {fmtInt(devG.latest.mid)} / 下轨 {fmtInt(devG.latest.lower)}，z {fz(devG.latest.z)}——{zoneText(devG.latest.zone)}。历史上高盛在下轨外之后 20 日平均{" "}
-                {fmtPct(devG.zones.below.avgF20)}、胜率 {devG.zones.below.winRate}%，但 ER 仅 {f3(devG.zones.below.er20)}（基线 {f3(devBase.er20)}）：对应空头撤离后的修复，而不是「马上走趋势」。合计 z {fz(devC.latest.z)}（
-                {zoneText(devC.latest.zone)}）。
+                摩根净空 {fmtInt(devJ.latest.net)} 手，中轨 {fmtInt(devJ.latest.mid)} / 上轨 {fmtInt(devJ.latest.upper)} / 下轨 {fmtInt(devJ.latest.lower)}，z {fz(devJ.latest.z)}——{zoneText(devJ.latest.zone)}（五年最高净空，刚触上轨）。
+                高盛净空 {fmtInt(devG.latest.net)} 手，中轨 {fmtInt(devG.latest.mid)} / 下轨 {fmtInt(devG.latest.lower)}，z {fz(devG.latest.z)}——{zoneText(devG.latest.zone)}（较峰值明显回落）。历史上高盛下轨外之后 20 日平均{" "}
+                {fmtPct(devG.zones.below.avgF20)}、胜率 {devG.zones.below.winRate}%、ER {f3(devG.zones.below.er20)}（轨内 {f3(devG.zones.inside.er20)}）：对应空头撤离后的修复反弹，而不是「马上走趋势」。合计 z {fz(devC.latest.z)}（
+                {zoneText(devC.latest.zone)}，近上轨）。两家一个在上轨外、一个在下轨外，方向相反。
               </p>
             </div>
           </div>
 
           <div className="mt-4">
-            <div className="text-xs font-semibold mb-1">空仓数量与 {deviation.window} 日均值 ± {deviation.k}σ 轨道（阴影 = 轨内常态区；红色点线 = 上轨 +2σ，绿色点线 = 下轨 −2σ）</div>
+            <div className="text-xs font-semibold mb-1">净空单（空单 − 多单）与 {deviation.window} 日均值 ± {deviation.k}σ 轨道（左轴净空 万手；右轴主力收盘价 元/吨；阴影 = 轨内常态区；红色点线 = 上轨 +2σ，绿色点线 = 下轨 −2σ）</div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="h-[310px]">
                 <EChart option={devBandOption.jpm} height={"100%"} />
@@ -1298,7 +1330,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
               </div>
             </div>
             <div className="text-[10px] text-[var(--muted)] mt-1">
-              横轴为交易日，可拖底部滑块或滚轮缩放；悬停看当日空仓、中轨、上下轨与 z 读数。单位：万手。
+              横轴为交易日，可拖底部滑块或滚轮缩放；悬停看当日净空、中轨、上下轨、z 与主力收盘价。单位：左轴万手、右轴元/吨。
             </div>
           </div>
 
@@ -1317,7 +1349,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             </div>
           </div>
           <div className="text-[10px] text-[var(--muted)] mt-1">
-            虚线为全样本基线（|f20| {f2(devBase.absF20)}%、ER {f3(devBase.er20)}）；三根柱为摩根 / 高盛 / 两家合计空仓各自的 |z| 分档。
+            虚线为全样本基线（|f20| {f2(devBase.absF20)}%、ER {f3(devBase.er20)}）；三根柱为摩根 / 高盛 / 两家合计净空各自的 |z| 分档。
           </div>
 
           {/* 分档明细表 */}
@@ -1339,7 +1371,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                   {devAll.map((m) => (
                     <tr key={m.key}>
                       <Td className="font-medium">
-                        <span style={{ color: m.key === "jpm" ? PALM_JPM : m.key === "gs" ? PALM_GS : "var(--foreground)" }}>{m.name}空仓</span>
+                        <span style={{ color: m.key === "jpm" ? PALM_JPM : m.key === "gs" ? PALM_GS : "var(--foreground)" }}>{m.name}净空</span>
                       </Td>
                       {m.tiers.map((tier, i) => (
                         <Td right key={tier.key} className={i === 4 ? "bg-[var(--card-hover)] font-semibold" : ""}>
@@ -1354,13 +1386,13 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             </div>
             <div className="text-[10px] text-[var(--muted)] mt-1.5 leading-relaxed">
               读法：同一行从左到右是 |z| 从常态到极端；若「偏离度越高 → 越容易走出趋势」，最右列的 ER 应明显高于最左列。实际上三家最右列 ER（{f3(devJ.tiers[4].er20)} / {f3(devG.tiers[4].er20)} / {f3(devC.tiers[4].er20)}）都低于
-              各自常态列（{f3(devJ.tiers[0].er20)} / {f3(devG.tiers[0].er20)} / {f3(devC.tiers[0].er20)}）；绝对涨跌 |f20| 同样没有随 |z| 走高的梯度。
+              各自常态列（{f3(devJ.tiers[0].er20)} / {f3(devG.tiers[0].er20)} / {f3(devC.tiers[0].er20)}）；绝对涨跌 |f20| 也没有随 |z| 走高的稳定梯度（高盛极端档 {f2(devG.tiers[4].absF20)}% 略高于常态 {f2(devG.tiers[0].absF20)}%，但摩根、合计均更低）。
             </div>
           </div>
 
           {/* 分区方向表 */}
           <div className="mt-4">
-            <div className="text-xs font-semibold mb-1.5">轨道分区方向：上轨外（空仓拥挤）vs 轨内 vs 下轨外（空仓极低）</div>
+            <div className="text-xs font-semibold mb-1.5">轨道分区方向：上轨外（净空拥挤）vs 轨内 vs 下轨外（净空极低）</div>
             <div className="overflow-x-auto">
               <table className="w-full text-[11px]">
                 <thead className="text-[var(--muted)] border-b border-[var(--border)]">
@@ -1375,7 +1407,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                   {devAll.map((m) => (
                     <tr key={m.key}>
                       <Td className="font-medium">
-                        <span style={{ color: m.key === "jpm" ? PALM_JPM : m.key === "gs" ? PALM_GS : "var(--foreground)" }}>{m.name}空仓</span>
+                        <span style={{ color: m.key === "jpm" ? PALM_JPM : m.key === "gs" ? PALM_GS : "var(--foreground)" }}>{m.name}净空</span>
                       </Td>
                       {(["above", "inside", "below"] as const).map((zk) => {
                         const z = m.zones[zk];
@@ -1396,8 +1428,9 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             </div>
             <div className="text-[10px] text-[var(--muted)] mt-1.5 leading-relaxed">
               方向：下轨外之后三家未来 20 日平均涨跌全为正（{fmtPct(devJ.zones.below.avgF20)} / {fmtPct(devG.zones.below.avgF20)} / {fmtPct(devC.zones.below.avgF20)}）、胜率 {devJ.zones.below.winRate}% /{" "}
-              {devG.zones.below.winRate}% / {devC.zones.below.winRate}%，但 ER 只有 {f3(devJ.zones.below.er20)} / {f3(devG.zones.below.er20)} / {f3(devC.zones.below.er20)}——空仓跌破下轨是「空头撤离到极点」后的修复反弹，不是下跌趋势结束后的单边上涨；
-              上轨外 ER {f3(devJ.zones.above.er20)} / {f3(devG.zones.above.er20)} / {f3(devC.zones.above.er20)} 也不支持「空仓拥挤 → 加速下跌」。
+              {devG.zones.below.winRate}% / {devC.zones.below.winRate}%，但 ER 只有 {f3(devJ.zones.below.er20)} / {f3(devG.zones.below.er20)} / {f3(devC.zones.below.er20)}（轨内 {f3(devJ.zones.inside.er20)} / {f3(devG.zones.inside.er20)} /{" "}
+              {f3(devC.zones.inside.er20)}）——净空跌破下轨是「空头大幅撤离」后的修复反弹，不是下跌趋势结束后的单边上涨；上轨外平均收益 {fmtPct(devJ.zones.above.avgF20)} / {fmtPct(devG.zones.above.avgF20)} / {fmtPct(devC.zones.above.avgF20)}、胜率 {devJ.zones.above.winRate}% /{" "}
+              {devG.zones.above.winRate}% / {devC.zones.above.winRate}%，ER {f3(devJ.zones.above.er20)} / {f3(devG.zones.above.er20)} / {f3(devC.zones.above.er20)} 全部低于轨内——净空拥挤之后偏弱且更震荡，但不是单边下跌。
             </div>
           </div>
 
@@ -1508,8 +1541,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
               </table>
             </div>
             <div className="text-[10px] text-[var(--muted)] mt-1.5 leading-relaxed">
-              主口径（{deviation.window} 日）底色高亮。逐行对照同窗口的常态列可以看出：上轨外的 ER 在多数主体 × 窗口组合里低于常态区，「突破上轨 → 走出趋势」在更长窗口也不成立。下轨外在 120 / 250 日窗口几乎不出现（长期
-              σ 很大、空仓长期趋势上行），能检验的 20 / 60 日窗口同样显示方向偏修复反弹而非单边趋势。
+              主口径（{deviation.window} 日）底色高亮。逐行对照同窗口的常态列可以看出：上轨外的 ER 在 3 个主体 × 4 个窗口共 12 组里全部低于同窗口常态区——「净空突破上轨 → 走出趋势」在更长窗口也不成立。下轨外的反弹只在 20 / 60 日窗口稳定（三家平均均为正、胜率 48%~63%）；120 / 250 日窗口样本少且平均转负（摩根 120 日 {fmtPct(deviation.robustness.find((r) => r.window === 120)?.jpm.below.avgF20)}、250 日 {fmtPct(deviation.robustness.find((r) => r.window === 250)?.jpm.below.avgF20)}），说明它主要是短窗效应。
             </div>
           </div>
 
@@ -1524,7 +1556,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                 <thead className="text-[var(--muted)] border-b border-[var(--border)]">
                   <tr>
                     <Th>主体</Th>
-                    <Th right>空仓数量（手）</Th>
+                    <Th right>净空单（手）</Th>
                     <Th right>中轨（均值）</Th>
                     <Th right>上轨 +{deviation.k}σ</Th>
                     <Th right>下轨 −{deviation.k}σ</Th>
@@ -1538,7 +1570,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                       <Td className="font-semibold">
                         <span style={{ color: m.key === "jpm" ? PALM_JPM : m.key === "gs" ? PALM_GS : "var(--foreground)" }}>{m.name}</span>
                       </Td>
-                      <Td right>{fmtInt(m.latest.short)}</Td>
+                      <Td right>{fmtInt(m.latest.net)}</Td>
                       <Td right>{fmtInt(m.latest.mid)}</Td>
                       <Td right>{fmtInt(m.latest.upper)}</Td>
                       <Td right>{fmtInt(m.latest.lower)}</Td>
@@ -1552,18 +1584,19 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
               </table>
             </div>
             <p className="text-[11px] text-[var(--muted)] mt-2.5 leading-relaxed">
-              读数怎么看：摩根空仓 {fmtInt(devJ.latest.short)} 手在中轨 {fmtInt(devJ.latest.mid)} 上方、距上轨 {fmtInt(devJ.latest.upper)} 仍有空间（z {fz(devJ.latest.z)}，{zoneText(devJ.latest.zone)}）；高盛空仓{" "}
-              {fmtInt(devG.latest.short)} 手已跌破下轨 {fmtInt(devG.latest.lower)}（z {fz(devG.latest.z)}，{zoneText(devG.latest.zone)}），属于「空仓极低」。按历史统计，高盛下轨外之后 20 日平均{" "}
-              {fmtPct(devG.zones.below.avgF20)}、胜率 {devG.zones.below.winRate}%，但趋势效率 ER 仅 {f3(devG.zones.below.er20)}（基线 {f3(devBase.er20)}）——更像空头撤离后的修复反弹，而不是「马上走出趋势」；
-              两家合计 z {fz(devC.latest.z)}（{zoneText(devC.latest.zone)}）。
+              读数怎么看：摩根净空 {fmtInt(devJ.latest.net)} 手（五年最高），中轨 {fmtInt(devJ.latest.mid)}、上轨 {fmtInt(devJ.latest.upper)}、下轨 {fmtInt(devJ.latest.lower)}，z {fz(devJ.latest.z)}——刚触上轨外（
+              {zoneText(devJ.latest.zone)}）；历史上摩根上轨外之后 20 日平均 {fmtPct(devJ.zones.above.avgF20)}、胜率 {devJ.zones.above.winRate}%、ER {f3(devJ.zones.above.er20)}（轨内 {f3(devJ.zones.inside.er20)}），偏弱且更震荡。高盛净空{" "}
+              {fmtInt(devG.latest.net)} 手，中轨 {fmtInt(devG.latest.mid)}、下轨 {fmtInt(devG.latest.lower)}，z {fz(devG.latest.z)}——已跌破下轨（{zoneText(devG.latest.zone)}），属于「净空极低」；按历史统计，高盛下轨外之后 20 日平均{" "}
+              {fmtPct(devG.zones.below.avgF20)}、胜率 {devG.zones.below.winRate}%，ER {f3(devG.zones.below.er20)}（轨内 {f3(devG.zones.inside.er20)}）——更像空头大幅撤离后的修复反弹，而不是「马上走出趋势」；两家合计净空 {fmtInt(devC.latest.net)} 手，z {fz(devC.latest.z)}（
+              {zoneText(devC.latest.zone)}）。
             </p>
           </div>
 
           <div className="text-[10px] text-[var(--muted)] mt-3 leading-relaxed">
-            统计口径：中轨 = 过去 {deviation.window} 个席位交易日空仓数量的简单均值；σ = 同期总体标准差（除以 N，布林带惯例）；上轨 = 中轨 + {deviation.k}σ、下轨 = 中轨 − {deviation.k}σ；窗口内至少{" "}
-            {Math.ceil(deviation.window * 0.8)} 个有效值才计算（早期不足则留空）。偏离度 z =（空仓数量 − 中轨）/ σ；z ≥ +{deviation.k} 记上轨外、z ≤ −{deviation.k} 记下轨外、其余为轨内，常态区按 |z|&lt;0.5
-            单列。空仓数量取各席位在 01 / 05 / 09 合约上空单持仓的逐日合计（手），两家合计 = 摩根 + 高盛，<b>不是净空（空单 − 多单）</b>。未来 20 日涨跌 f20 按主力连续日线（同一合约对前一交易日）对数收益累乘，|f20| = |f20|%；
-            趋势效率 ER = |未来 20 日对数收益之和| / 未来 20 日各日绝对对数收益之和（0–1，越高越单边）。块自助法按 {deviation.blockLen} 日块重抽 {deviation.bootstrapB} 次（固定种子），置信区间取 2.5%–97.5% 分位；多窗口稳健性用同一套空仓序列，只把均值 /
+            统计口径：中轨 = 过去 {deviation.window} 个席位交易日净空单的简单均值；σ = 同期总体标准差（除以 N，布林带惯例）；上轨 = 中轨 + {deviation.k}σ、下轨 = 中轨 − {deviation.k}σ；窗口内至少{" "}
+            {Math.ceil(deviation.window * 0.8)} 个有效值才计算（早期不足则留空）。偏离度 z =（净空单 − 中轨）/ σ；z ≥ +{deviation.k} 记上轨外、z ≤ −{deviation.k} 记下轨外、其余为轨内，常态区按 |z|&lt;0.5
+            单列。净空单取各席位在 01 / 05 / 09 合约上（空单 − 多单）的逐日合计（手，正 = 净空、负 = 净多），两家合计 = 摩根 + 高盛；因为两家也做多，已扣掉多单，<b>不是单边空仓数量</b>。未来 20 日涨跌 f20 按主力连续日线（同一合约对前一交易日）对数收益累乘，|f20| = |f20|%；
+            趋势效率 ER = |未来 20 日对数收益之和| / 未来 20 日各日绝对对数收益之和（0–1，越高越单边）。块自助法按 {deviation.blockLen} 日块重抽 {deviation.bootstrapB} 次（固定种子），置信区间取 2.5%–97.5% 分位；多窗口稳健性用同一套净空单序列，只把均值 /
             标准差窗口换成 {deviation.windows.join(" / ")} 日。窗口重叠使相邻交易日样本高度相关，读数时看方向一致性与不重叠子样本胜出比例，不当独立显著性检验。
           </div>
         </Card>
@@ -1738,7 +1771,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                 <li>p20 / f20：过去 / 未来 20 个交易日主力日收益的累乘；d1 / d5 / d20：净空的 1 / 5 / 20 日差分。</li>
                 <li>五分组：按 d20 五等分；水位 lvl：净空在过去 250 个有效交易日（至少 60 日）中的分位。</li>
                 <li>
-                  空仓数量偏离度：空单持仓量逐日合计（手），中轨 = 过去 {deviation.window} 个席位交易日均值，上下轨 = 中轨 ± {deviation.k}σ（同期总体标准差），z =（空仓 − 中轨）/ σ；z ≥ +2 上轨外（空仓拥挤）、z ≤ −2 下轨外（空仓极低）、其余轨内，|z|&lt;0.5 为常态区；另用 {deviation.windows.join(" / ")} 日窗口做稳健性对照。
+                  净空单偏离度：净空（空单 − 多单，已扣多单）逐日合计（手），中轨 = 过去 {deviation.window} 个席位交易日均值，上下轨 = 中轨 ± {deviation.k}σ（同期总体标准差），z =（净空 − 中轨）/ σ；z ≥ +2 上轨外（净空拥挤）、z ≤ −2 下轨外（净空极低 / 转净多）、其余轨内，|z|&lt;0.5 为常态区；另用 {deviation.windows.join(" / ")} 日窗口做稳健性对照。
                 </li>
               </ul>
             </div>
@@ -1748,7 +1781,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
               </div>
               <ul className="space-y-1.5 text-[var(--muted)] list-disc pl-4">
                 <li>
-                  <b className="text-[var(--foreground)]">当情绪 / 拥挤度看</b>：净空水位 + 占前 20 空单比重 + 空仓数量偏离度轨道（空仓突破中轨 +2σ 只说明空仓拥挤，历史统计显示其后反而更容易震荡而不是走出趋势），判断外资空头是否拥挤；不构成反转或趋势启动信号。
+                  <b className="text-[var(--foreground)]">当情绪 / 拥挤度看</b>：净空水位 + 占前 20 空单比重 + 净空单偏离度轨道（净空突破中轨 +2σ 只说明净空拥挤，历史统计显示其后反而更容易震荡而不是走出趋势），判断外资空头是否拥挤；不构成反转或趋势启动信号。
                 </li>
                 <li>
                   <b className="text-[var(--foreground)]">当同步确认看</b>：若价格大涨而外资在减空，说明这波上涨有外资空头回补参与；若价格涨而外资逆势加空（如当前摩根），说明多空分歧在加大。

@@ -657,11 +657,11 @@ function buildAnalytics(daily, pos) {
     }));
   }
 
-  /* ================= 空仓数量偏离度（均值 ± 2σ 轨道）与未来趋势 =================
-   * 口径：对摩根大通 / 高盛 / 两家合计的「空单持仓量（空仓数量）」逐日序列：
+  /* ================= 净空单偏离度（均值 ± 2σ 轨道）与未来趋势 =================
+   * 口径：对摩根大通 / 高盛 / 两家合计的「净空单（空单 − 多单；因为两家也做多，需扣掉多单）」逐日序列：
    *   中轨 = 过去 N 个席位交易日均值（均值走势）；σ = 同期总体标准差（布林带惯例）；
    *   上轨 = 中轨 + 2σ，下轨 = 中轨 − 2σ；上下轨之间为常态区；
-   *   偏离度 z = (空仓数量 − 中轨) / σ：z ≥ +2 = 突破上轨（空仓拥挤），z ≤ −2 = 跌破下轨（空仓极低）。
+   *   偏离度 z = (净空 − 中轨) / σ：z ≥ +2 = 突破上轨（净空拥挤），z ≤ −2 = 跌破下轨（净空极低 / 转净多）。
    * 主口径 N=20（布林带经典参数 20 / 2），另算 N=60 / 120 / 250 作稳健性对照。
    * 未来 20 日趋势：|f20| 与趋势效率 ER20 = |Σlog(1+ret1)| / Σ|log(1+ret1)|；
    *   按主力连续日线日历（main）向前取 t+1..t+h；t 为席位面板交易日。
@@ -841,25 +841,25 @@ function buildAnalytics(daily, pos) {
     return { usable, absHigher, erHigher };
   };
 
-  const devShort = {
-    jpm: rows.map((r) => r.jpm_s),
-    gs: rows.map((r) => r.gs_s),
-    comb: rows.map((r) => (r.jpm_s == null || r.gs_s == null ? null : r.jpm_s + r.gs_s)),
+  const devNet = {
+    jpm: rows.map((r) => r.jpm_net),
+    gs: rows.map((r) => r.gs_net),
+    comb: rows.map((r) => (r.jpm_net == null || r.gs_net == null ? null : r.jpm_net + r.gs_net)),
   };
   const devMemberNames = { jpm: "摩根大通", gs: "高盛", comb: "两家合计" };
 
   const devMembers = {};
   const devSeries = { dates };
   for (const member of ["jpm", "gs", "comb"]) {
-    const arr = devShort[member];
+    const arr = devNet[member];
     const b = shortBand(arr, BAND_WIN_MAIN);
     const z = b.z;
     const latestZ = z[m - 1];
     const zone = latestZ == null ? "inside" : latestZ >= BAND_K ? "above" : latestZ <= -BAND_K ? "below" : "inside";
     const zones = {
-      above: { key: "above", label: "上轨外 z≥+2（空仓拥挤）", ...tierStatDev(devIdx(z, predAbove)) },
+      above: { key: "above", label: "上轨外 z≥+2（净空拥挤）", ...tierStatDev(devIdx(z, predAbove)) },
       inside: { key: "inside", label: "轨内 −2<z<+2（常态区）", ...tierStatDev(devIdx(z, predInside)) },
-      below: { key: "below", label: "下轨外 z≤−2（空仓极低）", ...tierStatDev(devIdx(z, predBelow)) },
+      below: { key: "below", label: "下轨外 z≤−2（净空极低）", ...tierStatDev(devIdx(z, predBelow)) },
     };
     const tiers = devTierDefs.map((td) => ({
       key: td.key,
@@ -882,7 +882,7 @@ function buildAnalytics(daily, pos) {
       name: devMemberNames[member],
       latest: {
         date: dates[m - 1],
-        short: round(arr[m - 1], 0),
+        net: round(arr[m - 1], 0),
         mid: round(b.mid[m - 1], 0),
         upper: round(b.upper[m - 1], 0),
         lower: round(b.lower[m - 1], 0),
@@ -904,7 +904,7 @@ function buildAnalytics(daily, pos) {
         extreme2: devEpisodes(z, predExt),
       },
     };
-    devSeries[`${member}_short`] = arr.map((v) => (v == null ? null : round(v, 0)));
+    devSeries[`${member}_net`] = arr.map((v) => (v == null ? null : round(v, 0)));
     devSeries[`${member}_mid`] = b.mid.map((v) => (v == null ? null : round(v, 0)));
     devSeries[`${member}_upper`] = b.upper.map((v) => (v == null ? null : round(v, 0)));
     devSeries[`${member}_lower`] = b.lower.map((v) => (v == null ? null : round(v, 0)));
@@ -916,7 +916,7 @@ function buildAnalytics(daily, pos) {
   const robustness = BAND_WINDOWS.map((win) => {
     const row = { window: win };
     for (const member of ["jpm", "gs", "comb"]) {
-      const b = shortBand(devShort[member], win);
+      const b = shortBand(devNet[member], win);
       const z = b.z;
       row[member] = {
         above: tierStatDev(devIdx(z, predAbove)),
@@ -928,7 +928,7 @@ function buildAnalytics(daily, pos) {
   });
 
   const deviation = {
-    subject: "short_position",
+    subject: "net_short_position",
     unit: "手",
     k: BAND_K,
     window: BAND_WIN_MAIN,

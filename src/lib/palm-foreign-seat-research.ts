@@ -259,7 +259,7 @@ export interface PalmBandEpisodes {
 
 export interface PalmBandLatest {
   date: string;
-  short: number | null;
+  net: number | null;
   mid: number | null;
   upper: number | null;
   lower: number | null;
@@ -298,17 +298,17 @@ export interface PalmBandRobustness {
 
 export interface PalmDeviationSeries {
   dates: string[];
-  jpm_short: (number | null)[];
+  jpm_net: (number | null)[];
   jpm_mid: (number | null)[];
   jpm_upper: (number | null)[];
   jpm_lower: (number | null)[];
   jpm_z: (number | null)[];
-  gs_short: (number | null)[];
+  gs_net: (number | null)[];
   gs_mid: (number | null)[];
   gs_upper: (number | null)[];
   gs_lower: (number | null)[];
   gs_z: (number | null)[];
-  comb_short: (number | null)[];
+  comb_net: (number | null)[];
   comb_mid: (number | null)[];
   comb_upper: (number | null)[];
   comb_lower: (number | null)[];
@@ -317,7 +317,7 @@ export interface PalmDeviationSeries {
   er20: (number | null)[];
 }
 
-/** 空仓数量偏离度：中轨=过去 N 日均值，上下轨=中轨 ± 2σ（布林带口径） */
+/** 净空单偏离度：中轨=过去 N 日均值，上下轨=中轨 ± 2σ（布林带口径） */
 export interface PalmDeviation {
   subject: string;
   unit: string;

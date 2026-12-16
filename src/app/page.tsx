@@ -458,7 +458,7 @@ export default function Home() {
         iconCls: "text-amber-600",
         tag: "外资席位",
         title: "棕榈油外资席位研究",
-        desc: "摩根大通、高盛（原乾坤期货）五年逐日持仓与价格关系：同期相关强、未来 20 日无预测力，五分组、空仓偏离度轨道、水位与五个水分。",
+        desc: "摩根大通、高盛（原乾坤期货）五年逐日持仓与价格关系：同期相关强、未来 20 日无预测力，五分组、净空偏离度轨道、水位与五个水分。",
         highlight: palmResearch?.highlight
           ? `摩根净空 ${palmResearch.highlight.jpmNetShortWan} 万手 · 高盛 ${palmResearch.highlight.gsNetShortWan} 万手 · 合计占前20空单 ${palmResearch.highlight.combinedShareShortPct}%`
           : null,
