@@ -1,0 +1,37 @@
+name: Update Palm Foreign Seat Research (棕榈油外资席位)
+
+on:
+  schedule:
+    # 交易日北京时间 16:55 (UTC 08:55)，在中粮席位研究(16:50)之后、研究数据库重建(19:00)之前
+    - cron: '55 8 * * 1-5'
+  workflow_dispatch: # 允许手动触发
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch Sina daily klines + DCE top20 seats & rebuild palm foreign seat research JSON
+        run: node scripts/update-palm-foreign-seat-research.mjs
+
+      - name: Commit & push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add src/data/palm-seat/daily.csv src/data/palm-seat/pos.csv src/data/palm-foreign-seat-research.json
+          if git diff --cached --quiet; then
+            echo "No data changes, skip commit."
+          else
+            git commit -m "chore: update palm foreign seat research (棕榈油外资席位) $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi

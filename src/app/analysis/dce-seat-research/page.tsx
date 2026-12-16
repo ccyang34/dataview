@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";
+import { BackToReports } from "@/components/layout/BackToReports";
 import { DceSeatResearchCharts } from "@/components/charts/DceSeatResearchCharts";
 import { DceSeatResearchData } from "@/lib/dce-seat-research";
 import { RefreshCw, Clock, Landmark } from "lucide-react";
@@ -36,6 +37,7 @@ export default function DceSeatResearchPage() {
     <div className="min-h-screen bg-[var(--background)]">
       <Navbar />
       <main className="pt-20 pb-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <BackToReports />
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
           <div>
             <div className="flex items-center gap-2" style={{ color: "#C0392B" }}>

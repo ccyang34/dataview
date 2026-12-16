@@ -10,11 +10,7 @@ interface NavbarProps {
 }
 
 const NAV_ITEMS = [
-    { href: "/analysis/crush-margin", label: "大豆榨利分析" },
-    { href: "/analysis/soybean-oil-y01", label: "豆油主力分析" },
-    { href: "/analysis/palm-oil-p01", label: "棕榈油主力分析" },
-    { href: "/analysis/oil-shape-research", label: "油脂形态研究" },
-    { href: "/analysis/dce-seat-research", label: "中粮席位研究" },
+    { href: "/analysis", label: "研究报告" },
     { href: "/database", label: "研究数据库" },
 ];
 

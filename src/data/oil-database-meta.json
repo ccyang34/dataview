@@ -1,8 +1,8 @@
 {
   "database": "oil-research.sqlite",
   "title": "油脂研究数据库",
-  "description": "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，以及中粮期货席位豆油持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
-  "generated_at": "2026-12-16T12:23:55.929Z",
+  "description": "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，中粮期货席位与棕榈油外资席位（摩根大通 / 高盛）持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
+  "generated_at": "2026-12-16T14:36:16.208Z",
   "sources": [
     {
       "name": "豆油主力分析",
@@ -33,6 +33,12 @@
       "file": "oil-extras.json",
       "updated_at": "2026-12-16T12:21:14.917Z",
       "source": "仓单/期限结构/价差/前20净持仓均来自公开免费源（新浪期货、新浪会员持仓页、东方财富仓单）"
+    },
+    {
+      "name": "棕榈油外资席位研究",
+      "file": "palm-foreign-seat-research.json",
+      "updated_at": "2026-12-16T14:30:51.925Z",
+      "source": "大商所前20名会员持仓（新浪财经同步）+ 新浪期货日线"
     }
   ],
   "window_rule": "对称主力期: 01合约8月~次年1月; 05合约12月~次年5月; 09合约4月~9月",
@@ -48,7 +54,7 @@
         "updated_at:TEXT",
         "window_rule:TEXT"
       ],
-      "rows": 5
+      "rows": 6
     },
     {
       "name": "contracts",
@@ -615,6 +621,154 @@
         "net_position:REAL"
       ],
       "rows": 247
+    },
+    {
+      "name": "palm_seat_daily",
+      "comment": "棕榈油外资席位逐日面板：主力价、摩根/高盛/中粮多空、净空（空−多）、空单占前20比重与20日净空变化",
+      "columns": [
+        "trade_date:TEXT",
+        "main_contract:TEXT",
+        "price:REAL",
+        "jpm_long:REAL",
+        "jpm_short:REAL",
+        "jpm_net_short:REAL",
+        "jpm_share_short_pct:REAL",
+        "jpm_d20:REAL",
+        "gs_long:REAL",
+        "gs_short:REAL",
+        "gs_net_short:REAL",
+        "gs_share_short_pct:REAL",
+        "gs_d20:REAL",
+        "cofco_long:REAL",
+        "cofco_short:REAL",
+        "cofco_net_short:REAL",
+        "cofco_share_short_pct:REAL",
+        "price_ret1:REAL",
+        "price_p20:REAL",
+        "price_f20:REAL"
+      ],
+      "rows": 1138
+    },
+    {
+      "name": "palm_seat_corr",
+      "comment": "棕榈油外资席位相关性汇总：净空水平/变化与价格（同期、过去、未来）的 Pearson 相关",
+      "columns": [
+        "member:TEXT",
+        "level_price:REAL",
+        "level_p20:REAL",
+        "level_f20:REAL",
+        "d1_ret1:REAL",
+        "d5_p5:REAL",
+        "d5_f5:REAL",
+        "d20_p20:REAL",
+        "d20_f20:REAL",
+        "n_d20_p20:INTEGER",
+        "n_d20_f20:INTEGER"
+      ],
+      "rows": 3
+    },
+    {
+      "name": "palm_seat_yearly",
+      "comment": "棕榈油外资席位分年度相关：20日净空变化 vs 同期/未来20日涨跌（2021 年仅 3 个有效交易日）",
+      "columns": [
+        "member:TEXT",
+        "year:INTEGER",
+        "corr_p20:REAL",
+        "corr_f20:REAL",
+        "n:INTEGER"
+      ],
+      "rows": 18
+    },
+    {
+      "name": "palm_seat_groups",
+      "comment": "棕榈油外资席位五分组：按20日净空变化五等分后的过去/未来20日平均涨跌与胜率",
+      "columns": [
+        "member:TEXT",
+        "grp:TEXT",
+        "grp_key:INTEGER",
+        "n:INTEGER",
+        "past20_pct:REAL",
+        "future20_pct:REAL",
+        "win_rate:REAL",
+        "avg_d20_wan:REAL"
+      ],
+      "rows": 15
+    },
+    {
+      "name": "palm_seat_zones",
+      "comment": "棕榈油外资席位净空水位分档：250日分位≥80% / <30% / 全样本 之后未来20日平均涨跌与胜率",
+      "columns": [
+        "member:TEXT",
+        "zone:TEXT",
+        "days:INTEGER",
+        "avg_future20:REAL",
+        "win_rate:REAL"
+      ],
+      "rows": 9
+    },
+    {
+      "name": "palm_seat_current",
+      "comment": "棕榈油外资席位最新读数：多空持仓、净空、水位分位、近1/5/20日变化、占前20空单比重与历史峰值",
+      "columns": [
+        "member:TEXT",
+        "trade_date:TEXT",
+        "long:REAL",
+        "short:REAL",
+        "net_short:REAL",
+        "net_short_wan:REAL",
+        "lvl_pct_250:REAL",
+        "lvl_pct_full:REAL",
+        "d1:REAL",
+        "d5:REAL",
+        "d20:REAL",
+        "share_short_pct:REAL",
+        "share_long_pct:REAL",
+        "peak_net_short:REAL",
+        "peak_net_short_date:TEXT",
+        "peak_short:REAL",
+        "peak_short_date:TEXT"
+      ],
+      "rows": 4
+    },
+    {
+      "name": "palm_seat_contracts",
+      "comment": "棕榈油外资席位最新交易日分合约明细：P01/05/09 上摩根、高盛、中粮多空与前20合计、占前20空单比重",
+      "columns": [
+        "contract:TEXT",
+        "trade_date:TEXT",
+        "jpm_long:REAL",
+        "jpm_short:REAL",
+        "gs_long:REAL",
+        "gs_short:REAL",
+        "cofco_long:REAL",
+        "cofco_short:REAL",
+        "top20_long:REAL",
+        "top20_short:REAL",
+        "jpm_share_short_pct:REAL",
+        "gs_share_short_pct:REAL"
+      ],
+      "rows": 3
+    },
+    {
+      "name": "palm_seat_rolling",
+      "comment": "棕榈油外资席位250日滚动相关：20日净空变化 vs 同期20日涨跌（含中粮对照）",
+      "columns": [
+        "trade_date:TEXT",
+        "jpm_corr:REAL",
+        "gs_corr:REAL",
+        "cofco_corr:REAL"
+      ],
+      "rows": 969
+    },
+    {
+      "name": "palm_seat_summary",
+      "comment": "棕榈油外资席位研究关键读数：样本、最新净空与占比、二十年相关、水位分档",
+      "columns": [
+        "metric:TEXT",
+        "value:TEXT",
+        "note:TEXT"
+      ],
+      "rows": 10
     }
   ]
 }

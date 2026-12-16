@@ -8,9 +8,9 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
+  Building2,
   Calculator,
   CalendarClock,
-  Database,
   FlaskConical,
   Globe,
   Landmark,
@@ -89,6 +89,19 @@ interface SeatResearchLite {
   fetch_date: string;
   updated_at: string;
   highlight: { date: string; netWan: number; stateKey: number; stateLabel: string; lvlPct: number; spdPct: number };
+}
+
+interface PalmResearchLite {
+  fetch_date: string;
+  highlight: {
+    date: string;
+    jpmNetShortWan: number;
+    gsNetShortWan: number;
+    combinedNetShortWan: number;
+    combinedShareShortPct: number;
+    jpmLvlPct: number | null;
+    gsLvlPct: number | null;
+  };
 }
 
 interface GlobalQuote {
@@ -274,6 +287,7 @@ export default function Home() {
   const [seatY, setSeatY] = useState<SeatRow[] | null>(null);
   const [seatP, setSeatP] = useState<SeatRow[] | null>(null);
   const [seatResearch, setSeatResearch] = useState<SeatResearchLite | null>(null);
+  const [palmResearch, setPalmResearch] = useState<PalmResearchLite | null>(null);
   const [extra, setExtra] = useState<ExtraResp | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshedAt, setRefreshedAt] = useState<string>("");
@@ -286,12 +300,13 @@ export default function Home() {
         .then((r) => r.json())
         .catch(() => null);
 
-    const [d, m, sy, sp, sr, ex] = await Promise.all([
+    const [d, m, sy, sp, sr, pr, ex] = await Promise.all([
       safeJson("/api/futures-dashboard"),
       safeJson("/api/crush-margin?recent=120"),
       safeJson("/api/position?type=Y"),
       safeJson("/api/position?type=P"),
       safeJson("/api/dce-seat-research?lite=1"),
+      safeJson("/api/palm-foreign-seat-research?lite=1"),
       safeJson("/api/oil-market-extra"),
     ]);
 
@@ -314,6 +329,9 @@ export default function Home() {
     }
     if (sr?.success && sr.data) {
       setSeatResearch(sr.data);
+    }
+    if (pr?.success && pr.data) {
+      setPalmResearch(pr.data);
     }
     if (ex?.success) {
       setExtra(ex);
@@ -435,19 +453,19 @@ export default function Home() {
         updated: seatResearch?.fetch_date ?? null,
       },
       {
-        href: "/database",
-        icon: Database,
-        iconCls: "text-emerald-600",
-        tag: "数据",
-        title: "研究数据库",
-        desc: "油脂研究 SQLite 数据库：形态样本、持仓、相关性、历法统计等表的在线浏览。",
-        highlight: dash?.updates?.databaseTables
-          ? `${dash.updates.databaseTables} 张表 · 可在线查询`
+        href: "/analysis/palm-foreign-seat",
+        icon: Building2,
+        iconCls: "text-amber-600",
+        tag: "外资席位",
+        title: "棕榈油外资席位研究",
+        desc: "摩根大通、高盛（原乾坤期货）五年逐日持仓与价格关系：同期相关强、未来 20 日无预测力，五分组、水位与五个水分。",
+        highlight: palmResearch?.highlight
+          ? `摩根净空 ${palmResearch.highlight.jpmNetShortWan} 万手 · 高盛 ${palmResearch.highlight.gsNetShortWan} 万手 · 合计占前20空单 ${palmResearch.highlight.combinedShareShortPct}%`
           : null,
-        updated: dash?.updates?.database ?? null,
+        updated: palmResearch?.fetch_date ?? null,
       },
     ];
-  }, [dash, marginLatest, y5, p5, seatResearch]);
+  }, [dash, marginLatest, y5, p5, seatResearch, palmResearch]);
 
   return (
     <div className="min-h-screen bg-[var(--background)]">
@@ -965,6 +983,12 @@ export default function Home() {
               </h2>
               <p className="text-[11px] text-[var(--muted)] mt-0.5">油脂期货专题研究，点击进入完整报告</p>
             </div>
+            <Link
+              href="/analysis"
+              className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-[var(--primary)] hover:underline shrink-0"
+            >
+              全部报告 <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {reports.map((r) => {

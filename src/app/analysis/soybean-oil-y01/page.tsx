@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";
+import { BackToReports } from "@/components/layout/BackToReports";
 import { SoybeanOilCharts } from "@/components/charts/SoybeanOilCharts";
 import { ReportToc, TocItem } from "@/components/charts/ReportToc";
 import { SoybeanOilData } from "@/lib/soybean-oil-y01";
@@ -46,6 +47,7 @@ export default function SoybeanOilAnalysisPage() {
     <div className="min-h-screen bg-[var(--background)]">
       <Navbar />
       <main className="pt-20 pb-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <BackToReports />
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
           <div>

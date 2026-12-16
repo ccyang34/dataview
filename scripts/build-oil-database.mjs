@@ -26,6 +26,8 @@ const SEAT_FILE = path.join(DATA, "dce-seat-research.json");
 const SEAT = fs.existsSync(SEAT_FILE) ? JSON.parse(fs.readFileSync(SEAT_FILE, "utf-8")) : null;
 const EXTRAS_FILE = path.join(DATA, "oil-extras.json");
 const EXTRAS = fs.existsSync(EXTRAS_FILE) ? JSON.parse(fs.readFileSync(EXTRAS_FILE, "utf-8")) : null;
+const PALM_SEAT_FILE = path.join(DATA, "palm-foreign-seat-research.json");
+const PALM_SEAT = fs.existsSync(PALM_SEAT_FILE) ? JSON.parse(fs.readFileSync(PALM_SEAT_FILE, "utf-8")) : null;
 
 const num = (v) => (v == null || v === "" ? null : typeof v === "number" ? v : Number(v));
 const SQL = await initSqlJs();
@@ -53,7 +55,7 @@ function table(name, comment, cols, rows) {
 const meta = {
   database: "oil-research.sqlite",
   title: "油脂研究数据库",
-  description: "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，以及中粮期货席位豆油持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
+  description: "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，中粮期货席位与棕榈油外资席位（摩根大通 / 高盛）持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
   generated_at: new Date().toISOString(),
   sources: [
     { name: "豆油主力分析", file: "soybean-oil-y01.json", updated_at: SOY.updated_at, source: SOY.source },
@@ -61,6 +63,7 @@ const meta = {
     { name: "油脂形态研究", file: "oil-shape-research.json", updated_at: RES.updated_at, source: RES.source },
     ...(SEAT ? [{ name: "中粮席位研究", file: "dce-seat-research.json", updated_at: SEAT.updated_at, source: SEAT.source }] : []),
     ...(EXTRAS ? [{ name: "油脂市场扩展数据", file: "oil-extras.json", updated_at: EXTRAS.updated_at, source: EXTRAS.note }] : []),
+    ...(PALM_SEAT ? [{ name: "棕榈油外资席位研究", file: "palm-foreign-seat-research.json", updated_at: PALM_SEAT.updated_at, source: PALM_SEAT.source }] : []),
   ],
   window_rule: SOY.window_rule,
   tables: [],
@@ -468,6 +471,160 @@ if (EXTRAS) {
       [["sym", "TEXT"], ["trade_date", "TEXT"], ["long_total", "REAL"], ["short_total", "REAL"], ["net_position", "REAL"]],
       rows);
   }
+}
+
+// ========== 18. 棕榈油外资席位研究（摩根大通 / 高盛） ==========
+if (PALM_SEAT) {
+  const H = PALM_SEAT.history;
+  const PS = PALM_SEAT;
+
+  table(
+    "palm_seat_daily",
+    "棕榈油外资席位逐日面板：主力价、摩根/高盛/中粮多空、净空（空−多）、空单占前20比重与20日净空变化",
+    [
+      ["trade_date", "TEXT"], ["main_contract", "TEXT"], ["price", "REAL"],
+      ["jpm_long", "REAL"], ["jpm_short", "REAL"], ["jpm_net_short", "REAL"], ["jpm_share_short_pct", "REAL"], ["jpm_d20", "REAL"],
+      ["gs_long", "REAL"], ["gs_short", "REAL"], ["gs_net_short", "REAL"], ["gs_share_short_pct", "REAL"], ["gs_d20", "REAL"],
+      ["cofco_long", "REAL"], ["cofco_short", "REAL"], ["cofco_net_short", "REAL"], ["cofco_share_short_pct", "REAL"],
+      ["price_ret1", "REAL"], ["price_p20", "REAL"], ["price_f20", "REAL"],
+    ],
+    H.dates.map((d, i) => ({
+      trade_date: d, main_contract: H.main[i], price: num(H.price[i]),
+      jpm_long: num(H.jpm.long[i]), jpm_short: num(H.jpm.short[i]), jpm_net_short: num(H.jpm.net[i]),
+      jpm_share_short_pct: num(H.jpm.shareS[i]), jpm_d20: num(H.jpm.d20[i]),
+      gs_long: num(H.gs.long[i]), gs_short: num(H.gs.short[i]), gs_net_short: num(H.gs.net[i]),
+      gs_share_short_pct: num(H.gs.shareS[i]), gs_d20: num(H.gs.d20[i]),
+      cofco_long: num(H.cofco.long[i]), cofco_short: num(H.cofco.short[i]), cofco_net_short: num(H.cofco.net[i]),
+      cofco_share_short_pct: num(H.cofco.shareS[i]),
+      price_ret1: num(H.ret1[i]), price_p20: num(H.p20[i]), price_f20: num(H.f20[i]),
+    }))
+  );
+
+  const corrRows = [];
+  for (const [k, c] of Object.entries(PS.correlations)) {
+    corrRows.push({
+      member: PS.members[k]?.name || k, level_price: num(c.levelPrice), level_p20: num(c.levelP20), level_f20: num(c.levelF20),
+      d1_ret1: num(c.d1Ret1), d5_p5: num(c.d5P5), d5_f5: num(c.d5F5), d20_p20: num(c.d20P20), d20_f20: num(c.d20F20),
+      n_d20_p20: c.n?.d20P20 ?? null, n_d20_f20: c.n?.d20F20 ?? null,
+    });
+  }
+  table(
+    "palm_seat_corr",
+    "棕榈油外资席位相关性汇总：净空水平/变化与价格（同期、过去、未来）的 Pearson 相关",
+    [
+      ["member", "TEXT"], ["level_price", "REAL"], ["level_p20", "REAL"], ["level_f20", "REAL"],
+      ["d1_ret1", "REAL"], ["d5_p5", "REAL"], ["d5_f5", "REAL"], ["d20_p20", "REAL"], ["d20_f20", "REAL"],
+      ["n_d20_p20", "INTEGER"], ["n_d20_f20", "INTEGER"],
+    ],
+    corrRows
+  );
+
+  const yearlyRows = [];
+  for (const y of PS.yearly) {
+    for (const k of ["jpm", "gs", "cofco"]) {
+      yearlyRows.push({
+        member: PS.members[k]?.name || k, year: Number(y.year),
+        corr_p20: num(y[k].p20), corr_f20: num(y[k].f20), n: y[k].n ?? null,
+      });
+    }
+  }
+  table(
+    "palm_seat_yearly",
+    "棕榈油外资席位分年度相关：20日净空变化 vs 同期/未来20日涨跌（2021 年仅 3 个有效交易日）",
+    [["member", "TEXT"], ["year", "INTEGER"], ["corr_p20", "REAL"], ["corr_f20", "REAL"], ["n", "INTEGER"]],
+    yearlyRows
+  );
+
+  const groupRows = [];
+  for (const [k, arr] of Object.entries(PS.groups)) {
+    for (const g of arr) {
+      groupRows.push({
+        member: PS.members[k]?.name || k, grp: g.label, grp_key: g.key, n: g.n,
+        past20_pct: num(g.past20), future20_pct: num(g.future20), win_rate: num(g.winRate), avg_d20_wan: num(g.avgD20Wan),
+      });
+    }
+  }
+  table(
+    "palm_seat_groups",
+    "棕榈油外资席位五分组：按20日净空变化五等分后的过去/未来20日平均涨跌与胜率",
+    [["member", "TEXT"], ["grp", "TEXT"], ["grp_key", "INTEGER"], ["n", "INTEGER"], ["past20_pct", "REAL"],
+     ["future20_pct", "REAL"], ["win_rate", "REAL"], ["avg_d20_wan", "REAL"]],
+    groupRows
+  );
+
+  const zoneRows = [];
+  for (const [k, z] of Object.entries(PS.levelZones)) {
+    for (const [zone, label] of [["high", "高水位(>=80%)"], ["low", "低水位(<30%)"], ["baseline", "全样本基线"]]) {
+      zoneRows.push({
+        member: PS.members[k]?.name || k, zone: label, days: z[zone].days,
+        avg_future20: num(z[zone].avgFuture20), win_rate: num(z[zone].winRate),
+      });
+    }
+  }
+  table(
+    "palm_seat_zones",
+    "棕榈油外资席位净空水位分档：250日分位≥80% / <30% / 全样本 之后未来20日平均涨跌与胜率",
+    [["member", "TEXT"], ["zone", "TEXT"], ["days", "INTEGER"], ["avg_future20", "REAL"], ["win_rate", "REAL"]],
+    zoneRows
+  );
+
+  const currentRows = Object.entries(PS.current.members).map(([k, m]) => ({
+    member: PS.members[k]?.name || k, trade_date: PS.current.date, long: m.long, short: m.short, net_short: m.netShort,
+    net_short_wan: num(m.netShortWan), lvl_pct_250: num(m.lvlPct), lvl_pct_full: num(m.lvlPctFull),
+    d1: m.d1, d5: m.d5, d20: m.d20, share_short_pct: num(m.shareShortPct), share_long_pct: num(m.shareLongPct),
+    peak_net_short: PS.summary.members[k]?.peakNetShort ?? null, peak_net_short_date: PS.summary.members[k]?.peakNetShortDate ?? null,
+    peak_short: PS.summary.members[k]?.peakShort ?? null, peak_short_date: PS.summary.members[k]?.peakShortDate ?? null,
+  }));
+  table(
+    "palm_seat_current",
+    "棕榈油外资席位最新读数：多空持仓、净空、水位分位、近1/5/20日变化、占前20空单比重与历史峰值",
+    [["member", "TEXT"], ["trade_date", "TEXT"], ["long", "REAL"], ["short", "REAL"], ["net_short", "REAL"],
+     ["net_short_wan", "REAL"], ["lvl_pct_250", "REAL"], ["lvl_pct_full", "REAL"], ["d1", "REAL"], ["d5", "REAL"],
+     ["d20", "REAL"], ["share_short_pct", "REAL"], ["share_long_pct", "REAL"], ["peak_net_short", "REAL"],
+     ["peak_net_short_date", "TEXT"], ["peak_short", "REAL"], ["peak_short_date", "TEXT"]],
+    currentRows
+  );
+
+  table(
+    "palm_seat_contracts",
+    "棕榈油外资席位最新交易日分合约明细：P01/05/09 上摩根、高盛、中粮多空与前20合计、占前20空单比重",
+    [["contract", "TEXT"], ["trade_date", "TEXT"], ["jpm_long", "REAL"], ["jpm_short", "REAL"], ["gs_long", "REAL"],
+     ["gs_short", "REAL"], ["cofco_long", "REAL"], ["cofco_short", "REAL"], ["top20_long", "REAL"], ["top20_short", "REAL"],
+     ["jpm_share_short_pct", "REAL"], ["gs_share_short_pct", "REAL"]],
+    PS.latestContracts.map((c) => ({ ...c }))
+  );
+
+  const rollRows = [];
+  for (let i = 0; i < PS.rolling.dates.length; i++) {
+    const j = PS.rolling.jpm[i], g = PS.rolling.gs[i], cf = PS.rolling.cofco[i];
+    if (j == null && g == null && cf == null) continue;
+    rollRows.push({ trade_date: PS.rolling.dates[i], jpm_corr: num(j), gs_corr: num(g), cofco_corr: num(cf) });
+  }
+  table(
+    "palm_seat_rolling",
+    "棕榈油外资席位250日滚动相关：20日净空变化 vs 同期20日涨跌（含中粮对照）",
+    [["trade_date", "TEXT"], ["jpm_corr", "REAL"], ["gs_corr", "REAL"], ["cofco_corr", "REAL"]],
+    rollRows
+  );
+
+  const hl = PS.highlight;
+  table(
+    "palm_seat_summary",
+    "棕榈油外资席位研究关键读数：样本、最新净空与占比、二十年相关、水位分档",
+    [["metric", "TEXT"], ["value", "TEXT"], ["note", "TEXT"]],
+    [
+      { metric: "样本区间", value: `${PS.sample.start} — ${PS.sample.end}`, note: `${PS.sample.contracts} 个合约 / ${PS.sample.contractDays} 个合约-交易日 / ${PS.sample.tradingDays} 个有效交易日` },
+      { metric: "摩根最新净空", value: `${hl.jpmNetShortWan} 万手`, note: `${hl.date} · 250日水位 ${hl.jpmLvlPct}%` },
+      { metric: "高盛最新净空", value: `${hl.gsNetShortWan} 万手`, note: `${hl.date} · 250日水位 ${hl.gsLvlPct}%` },
+      { metric: "两家合计净空", value: `${hl.combinedNetShortWan} 万手`, note: `占前20空单 ${hl.combinedShareShortPct}%` },
+      { metric: "20日净空变化 × 同期20日（摩根）", value: String(PS.correlations.jpm.d20P20), note: "相关系数；负=涨时减空" },
+      { metric: "20日净空变化 × 未来20日（摩根）", value: String(PS.correlations.jpm.d20F20), note: "相关系数，接近 0" },
+      { metric: "20日净空变化 × 同期20日（高盛）", value: String(PS.correlations.gs.d20P20), note: "相关系数；负=涨时减空" },
+      { metric: "20日净空变化 × 未来20日（高盛）", value: String(PS.correlations.gs.d20F20), note: "相关系数，接近 0" },
+      { metric: "全样本未来20日平均（基线）", value: `${PS.levelZones.jpm.baseline.avgFuture20}%`, note: `胜率 ${PS.levelZones.jpm.baseline.winRate}% · ${PS.levelZones.jpm.baseline.days} 天` },
+      { metric: "01/05/09 持仓覆盖率", value: `${PS.sample.oiCoverageLatestPct}%`, note: `最新交易日；样本均值 ${PS.sample.oiCoverageAvgPct}%` },
+    ]
+  );
 }
 
 // ========== 导出 ==========

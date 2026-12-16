@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";
+import { BackToReports } from "@/components/layout/BackToReports";
 import { OilShapeResearchCharts } from "@/components/charts/OilShapeResearchCharts";
 import { OilShapeResearchData } from "@/lib/oil-shape-research";
 import { RefreshCw, Database, Clock, FlaskConical } from "lucide-react";
@@ -34,6 +35,7 @@ export default function OilShapeResearchPage() {
     <div className="min-h-screen bg-[var(--background)]">
       <Navbar />
       <main className="pt-20 pb-12 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <BackToReports />
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
           <div>
             <div className="flex items-center gap-2 text-[var(--primary)]">
