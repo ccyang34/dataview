@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useMemo } from "react";
-import ReactECharts from "echarts-for-react";
 import { ReportToc, TocItem } from "./ReportToc";
-import { useThemeColors } from "./HomeCharts";
+import { EChart, useThemeColors } from "./EChart";
 import {
   DceSeatResearchData,
   SEAT_AMBER,
@@ -610,12 +609,12 @@ export function DceSeatResearchCharts({ data }: { data: DceSeatResearchData }) {
         >
           <div className="text-xs font-semibold mb-1">① 五年全景：主力价格 vs 中粮净空规模</div>
           <div className="text-[11px] text-[var(--muted)] mb-2">绿色带 =「净空高位 + 加空停滞」状态（后文判定）</div>
-          <ReactECharts option={panoramaOption} style={{ height: 380 }} opts={{ renderer: "svg" }} notMerge />
+          <EChart option={panoramaOption} height={380} />
           <div className="text-xs font-semibold mt-5 mb-1">② 空单持仓面积叠加（周度）：按交割月份族拆分</div>
           <div className="text-[11px] text-[var(--muted)] mb-2">
             蓝色＝01 月 · 红色＝05 月 · 绿色＝09 月 · 灰色＝其他月份 · 黑线＝合计
           </div>
-          <ReactECharts option={familyOption} style={{ height: 300 }} opts={{ renderer: "svg" }} notMerge />
+          <EChart option={familyOption} height={300} />
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
             <div className="rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
@@ -704,11 +703,11 @@ export function DceSeatResearchCharts({ data }: { data: DceSeatResearchData }) {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
             <div>
               <div className="text-xs font-semibold mb-1">六个 05 合约：建仓期 vs 见顶后涨跌</div>
-              <ReactECharts option={c05Option} style={{ height: 280 }} opts={{ renderer: "svg" }} notMerge />
+              <EChart option={c05Option} height={280} />
             </div>
             <div>
               <div className="text-xs font-semibold mb-1">回到 Y2705 本体：建仓期价格震荡而非下行</div>
-              <ReactECharts option={y2705Option} style={{ height: 280 }} opts={{ renderer: "svg" }} notMerge />
+              <EChart option={y2705Option} height={280} />
             </div>
           </div>
 
@@ -774,7 +773,7 @@ export function DceSeatResearchCharts({ data }: { data: DceSeatResearchData }) {
           </div>
 
           <div className="text-xs font-semibold mt-5 mb-1">按 20 日加空速度分五组：同期 20 日 vs 未来 20 日</div>
-          <ReactECharts option={groupOption} style={{ height: 290 }} opts={{ renderer: "svg" }} notMerge />
+          <EChart option={groupOption} height={290} />
 
           <div className="overflow-auto mt-3">
             <table className="w-full text-xs min-w-[420px]">
@@ -824,7 +823,7 @@ export function DceSeatResearchCharts({ data }: { data: DceSeatResearchData }) {
           title="中粮空单占前 20 名空单合计的比重"
           desc="把中粮空单放回前 20 名会员的空单总量里看：比重上升说明该合约空头更集中在中粮席位，是拥挤度的另一个侧面。"
         >
-          <ReactECharts option={shareOption} style={{ height: 290 }} opts={{ renderer: "svg" }} notMerge />
+          <EChart option={shareOption} height={290} />
           <div className="flex flex-wrap gap-2 mt-3">
             {latestShare.map((s) => (
               <span key={s.sym} className="px-2.5 py-1.5 rounded bg-[var(--card-hover)] text-[11px]">
@@ -883,7 +882,7 @@ export function DceSeatResearchCharts({ data }: { data: DceSeatResearchData }) {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4 items-start">
             <div>
               <div className="text-xs font-semibold mb-1">三种状态 + 全样本基准：未来 20 日平均涨跌</div>
-              <ReactECharts option={stateOption} style={{ height: 270 }} opts={{ renderer: "svg" }} notMerge />
+              <EChart option={stateOption} height={270} />
             </div>
             <div className="rounded-lg p-4" style={{ background: "var(--card-hover)", borderLeft: `3px solid ${SEAT_AMBER}` }}>
               <div className="text-xs font-bold flex items-center gap-1.5">

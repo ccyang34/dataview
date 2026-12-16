@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useMemo } from "react";
-import ReactECharts from "echarts-for-react";
 import { ReportToc, TocItem } from "./ReportToc";
-import { useThemeColors } from "./HomeCharts";
+import { EChart, useThemeColors } from "./EChart";
 import {
   PalmForeignSeatData,
   PALM_COFCO,
@@ -712,7 +711,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           }
         >
           <div className="h-[340px]">
-            <ReactECharts option={panoramaOption} style={{ height: "100%", width: "100%" }} notMerge />
+            <EChart option={panoramaOption} height={"100%"} />
           </div>
           <div className="overflow-x-auto mt-3">
             <table className="w-full text-[11px]">
@@ -765,7 +764,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           }
         >
           <div className="h-[320px]">
-            <ReactECharts option={corrOption} style={{ height: "100%", width: "100%" }} notMerge />
+            <EChart option={corrOption} height={"100%"} />
           </div>
           <p className="md:hidden text-[10px] text-[var(--muted)] -mt-1">窄屏仅标注摩根大通柱值以免压字；高盛、中粮数值见下方表（或点按柱子看提示）。</p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
@@ -893,7 +892,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           }
         >
           <div className="h-[310px]">
-            <ReactECharts option={rollingOption} style={{ height: "100%", width: "100%" }} notMerge />
+            <EChart option={rollingOption} height={"100%"} />
           </div>
           <div className="overflow-x-auto mt-3">
             <table className="w-full text-[11px]">
@@ -947,13 +946,13 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             <div>
               <div className="text-xs font-semibold mb-1">过去 20 日涨跌（按 20 日净空变化分组）</div>
               <div className="h-[290px]">
-                <ReactECharts option={groupOption.past} style={{ height: "100%", width: "100%" }} notMerge />
+                <EChart option={groupOption.past} height={"100%"} />
               </div>
             </div>
             <div>
               <div className="text-xs font-semibold mb-1">未来 20 日涨跌（分组后观察，应单调才叫领先）</div>
               <div className="h-[290px]">
-                <ReactECharts option={groupOption.future} style={{ height: "100%", width: "100%" }} notMerge />
+                <EChart option={groupOption.future} height={"100%"} />
               </div>
             </div>
           </div>
@@ -1062,7 +1061,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             <div>
               <div className="text-xs font-semibold mb-1">空单占前 20 空单比重（近 250 个交易日）</div>
               <div className="h-[250px]">
-                <ReactECharts option={shareOption} style={{ height: "100%", width: "100%" }} notMerge />
+                <EChart option={shareOption} height={"100%"} />
               </div>
               <p className="text-[11px] text-[var(--muted)] mt-2 leading-relaxed">
                 最新占比：摩根 {jpm.shareShortPct}%、高盛 {gs.shareShortPct}%，合计 {both.latestShareShortPct}%；近 250 个交易日两家合计占比峰值{" "}

@@ -1,34 +1,10 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
-import ReactECharts from "echarts-for-react";
+import React, { useMemo, useState } from "react";
+import { EChart, useThemeColors } from "./EChart";
 import { COLORS, ContractType, RED, GREEN, PalmOilData } from "@/lib/palm-oil-p01";
 
 const CT = ["01", "05", "09"] as const;
-
-/** 读取 CSS 变量作为 ECharts 颜色（适配深浅主题） */
-function useThemeColors() {
-  const [t, setT] = useState({ fg: "#0F172A", muted: "#64748B", border: "#E2E8F0", card: "#FFFFFF", split: "#EEF2F6" });
-  useEffect(() => {
-    const read = () => {
-      const cs = getComputedStyle(document.documentElement);
-      setT({
-        fg: cs.getPropertyValue("--foreground").trim() || "#0F172A",
-        muted: cs.getPropertyValue("--muted").trim() || "#64748B",
-        border: cs.getPropertyValue("--border").trim() || "#E2E8F0",
-        card: cs.getPropertyValue("--card").trim() || "#FFFFFF",
-        split: document.documentElement.classList.contains("dark") ? "#2a3949" : "#EEF2F6",
-      });
-    };
-    read();
-    window.addEventListener("resize", read);
-    // 监听 <html> class 变化（Navbar 主题切换会 toggle "dark"），切换主题时同步图表配色
-    const obs = new MutationObserver(read);
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => { window.removeEventListener("resize", read); obs.disconnect(); };
-  }, []);
-  return t;
-}
 
 function Card({ title, children, desc, src, id }: { title: string; children: React.ReactNode; desc?: React.ReactNode; src?: string; id?: string }) {
   return (
@@ -279,21 +255,21 @@ export function PalmOilCharts({ data }: { data: PalmOilData }) {
             <button onClick={() => setMode("abs")} className={`px-3 py-1.5 text-xs cursor-pointer ${mode === "abs" ? "bg-[var(--primary)] text-white" : "hover:bg-[var(--card-hover)]"}`}>绝对价</button>
           </div>
         </div>
-        <ReactECharts option={opt1} style={{ height: 420, width: "100%" }} notMerge={true} opts={{ renderer: "svg" }} />
+        <EChart option={opt1} height={420} />
       </Card>
 
       {/* 图② */}
       <Card id="chart2" title="② 三合约平均窗口路径对比（逐日）" desc="横轴为「窗口内第 N 个交易日」（等进度插值对齐，各合约窗口交易日数不同故按进度归一），三条线为各合约历年等权平均归一化逐日路径。末点与月末口径一致：05 上升斜率最陡，09 最平。">
-        <ReactECharts option={opt2} style={{ height: 340, width: "100%" }} notMerge={true} opts={{ renderer: "svg" }} />
+        <EChart option={opt2} height={340} />
       </Card>
 
       {/* 图③ + ③-2 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card id="chart3" title="③ 各交割年三合约窗口涨跌幅（起始→末）" desc="按交割年分组，同月三合约「窗口起始交易日收盘→最后交易日收盘」涨跌并列对比（红涨绿跌）。悬停看真实起止日期与价格。">
-          <ReactECharts option={opt3} style={{ height: 330, width: "100%" }} notMerge={true} opts={{ renderer: "svg" }} onEvents={{ legendselectchanged: onLegendChange }} />
+          <EChart option={opt3} height={330} onEvents={{ legendselectchanged: onLegendChange }} />
         </Card>
         <Card id="chart32" title="③-2 起始日→最高价日涨幅（逐日）" desc="逐日真实行情：起始交易日收盘 → 窗口内最高价日日内最高价（high）的涨幅，衡量区间最大上行空间。峰值即起始日显示灰柱。悬停看具体日期。">
-          <ReactECharts option={opt32} style={{ height: 330, width: "100%" }} notMerge={true} opts={{ renderer: "svg" }} onEvents={{ legendselectchanged: onLegendChange }} />
+          <EChart option={opt32} height={330} onEvents={{ legendselectchanged: onLegendChange }} />
         </Card>
       </div>
 

@@ -1,34 +1,11 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
-import ReactECharts from "echarts-for-react";
+import React, { useMemo, useState } from "react";
 import { ReportToc, TocItem } from "./ReportToc";
+import { EChart, useThemeColors } from "./EChart";
 import {
   OilShapeResearchData, RED, GREEN,
 } from "@/lib/oil-shape-research";
-
-/** 读取 CSS 变量作为图表颜色（适配深浅主题） */
-function useThemeColors() {
-  const [t, setT] = useState({ fg: "#0F172A", muted: "#64748B", border: "#E2E8F0", card: "#FFFFFF", split: "#EEF2F6" });
-  useEffect(() => {
-    const read = () => {
-      const cs = getComputedStyle(document.documentElement);
-      setT({
-        fg: cs.getPropertyValue("--foreground").trim() || "#0F172A",
-        muted: cs.getPropertyValue("--muted").trim() || "#64748B",
-        border: cs.getPropertyValue("--border").trim() || "#E2E8F0",
-        card: cs.getPropertyValue("--card").trim() || "#FFFFFF",
-        split: document.documentElement.classList.contains("dark") ? "#2a3949" : "#EEF2F6",
-      });
-    };
-    read();
-    window.addEventListener("resize", read);
-    const obs = new MutationObserver(read);
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => { window.removeEventListener("resize", read); obs.disconnect(); };
-  }, []);
-  return t;
-}
 
 function Card({ title, children, desc, tag, id }: { title: string; children: React.ReactNode; desc?: React.ReactNode; tag?: string; id?: string }) {
   return (
@@ -534,7 +511,7 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
       <Card id="shape-groups" tag="第一步 · 续" title="形态分叉：早顶型 vs 晚顶型" desc="按峰值出现在窗口的进度位置分组（<50% 早顶、≥80% 晚顶、其余中间）。同样先高后低，收益结果天差地别。">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div>
-            <ReactECharts option={groupOption} style={{ height: 280, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
+            <EChart option={groupOption} height={280} />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
@@ -563,13 +540,13 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
       </Card>
 
       <Card id="shape-paths" tag="第一步 · 实证" title="两条真实路径：同为「先高后低」，结局相反" desc="Y2001（晚顶，末+16%）与 Y2005（早顶，末-13%）的实际归一化逐日路径，横轴为窗口交易日进度。">
-        <ReactECharts option={pathOption} style={{ height: 300, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
+        <EChart option={pathOption} height={300} />
       </Card>
 
       {/* ============ 第二步 ============ */}
       <Card id="early-features" tag="第二步" title="早期走势能预判吗？——不能（AUC ≈ 抛硬币）" desc="尝试用窗口前 3/5/7/10/20 日涨幅、振幅、波动率、是否跌破开盘等 11 个特征预判早/晚顶。AUC=0.5 表示毫无信息。">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div><ReactECharts option={aucOption} style={{ height: 300, width: "100%" }} notMerge opts={{ renderer: "svg" }} /></div>
+          <div><EChart option={aucOption} height={300} /></div>
           <div>
             <div className="rounded-lg p-3 mb-3" style={{ background: "var(--card-hover)" }}>
               <div className="text-xs text-[var(--muted)]">除期初价分位外，最强的早期走势特征</div>
@@ -594,7 +571,7 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
       {/* ============ 第三步 ============ */}
       <Card id="quantile" tag="第三步 · 关键发现" title="找到信号：期初价在历史中的位置" desc="不用看走势，只看合约期初的绝对价在该合约历史样本中的分位（0%=历史最低，100%=历史最高）。">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div><ReactECharts option={bandOption} style={{ height: 300, width: "100%" }} notMerge opts={{ renderer: "svg" }} /></div>
+          <div><EChart option={bandOption} height={300} /></div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead><tr className="text-[var(--muted)] border-b border-[var(--border)]">
@@ -633,7 +610,7 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
 
       {/* ============ 补充发现 ============ */}
       <Card id="month-jump" tag="补充发现" title="7→8 月的跳涨：最干净的季节性信号" desc="09 合约窗口（4~9月）中，7 月末→8 月末这一段，豆油与棕榈油各自 7 个样本年全部为正。">
-        <ReactECharts option={jumpOption} style={{ height: 280, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
+        <EChart option={jumpOption} height={280} />
         <p className="text-[11px] text-[var(--muted)] mt-2">
           豆油均值 <b style={{ color: RED }}>+{mj.avgSoy}%</b>、棕榈油 <b style={{ color: RED }}>+{mj.avgPalm}%</b>；{mj.allPositive ? "14/14 年全部为正" : "多数年份为正"}。农产品季节性里这种一致性罕见——但注意这是平均路径，仍需结合上面的形态判断。
         </p>
@@ -643,13 +620,13 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
       <Card id="oi-analysis" tag="二次分析" title="加入持仓量：有效的是「期初持仓同比」，不是持仓曲线" desc={`新浪日线的每日持仓量并入全部 ${oi.coverage.withOi} 个合约年。先证伪直觉（持仓曲线无预判力），再给出真正有效的事前信号，并与期初价分位交叉。`}>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div>
-            <ReactECharts option={oiCurveOption} style={{ height: 300, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
+            <EChart option={oiCurveOption} height={300} />
             <p className="text-[11px] text-[var(--muted)] mt-2 leading-relaxed">
               持仓生命周期与形态几乎无关：起点 100 → 20% 进度约 185 → 终点不足 10（临近交割移仓换月）。早顶、晚顶两条曲线基本重合；前 20 日持仓变化 AUC <b>{oi.lifecycle.earlyAuc.oiEarly20}</b>，与抛硬币无异。<b>看持仓曲线本身，预判不了形态。</b>
             </p>
           </div>
           <div>
-            <ReactECharts option={oiSignalOption} style={{ height: 300, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
+            <EChart option={oiSignalOption} height={300} />
             <p className="text-[11px] text-[var(--muted)] mt-2 leading-relaxed">
               判别力 = |AUC−0.5|×2（0=抛硬币）。持仓同比低（新合约较上年同期缩量）指向晚顶：早顶组均值 <b style={{ color: RED }}>{pct(oi.lifecycle.earlyAvg)}</b>、晚顶组 <b style={{ color: GREEN }}>{pct(oi.lifecycle.lateAvg)}</b>，AUC <b>{oi.lifecycle.earlyAuc.oiYoy}</b>（反向 0.77），置换检验 <b style={{ color: GREEN }}>p={oi.lifecycle.permutation.pValue}</b>。但留一命中 {oi.lifecycle.loo.hits}/{oi.lifecycle.loo.total} vs 基线 {oi.lifecycle.baseline.hits}/{oi.lifecycle.baseline.total}，且与年份秩相关 ρ={oi.lifecycle.yearRho}——<b style={{ color: t.fg }}>概率倾向，不是确定性规则</b>。
             </p>
@@ -822,7 +799,7 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
           <div>
-            <ReactECharts option={peakPosOption} style={{ height: 260, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
+            <EChart option={peakPosOption} height={260} />
           </div>
           <div className="rounded-lg p-3" style={{ background: "var(--card-hover)", borderLeft: "3px solid var(--primary)" }}>
             <div className="text-sm font-bold mb-2">持仓峰 vs 价格峰：谁先到？</div>
@@ -847,18 +824,18 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
             <div className="text-xs text-[var(--muted)] mb-2">
               各样本以持仓峰日价格=100 归一化后取横截面均值。纵轴固定在 90–108，<b>个位数涨跌幅如实呈现、不放大斜率</b>。
             </div>
-            <ReactECharts option={declinePathOption} style={{ height: 340 }} opts={{ renderer: "svg" }} />
+            <EChart option={declinePathOption} height={340} />
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
               <div className="text-sm font-semibold mb-1">峰后 T+N：下跌样本占比</div>
               <div className="text-xs text-[var(--muted)] mb-2">虚线为 50%（抛硬币基准）。豆油峰后短期下跌概率显著偏高，棕榈随期限拉长反而转涨。</div>
-              <ReactECharts option={declineHorizonOption} style={{ height: 280 }} opts={{ renderer: "svg" }} />
+              <EChart option={declineHorizonOption} height={280} />
             </div>
             <div>
               <div className="text-sm font-semibold mb-1">减仓到一定程度时，价格已走了多少</div>
               <div className="text-xs text-[var(--muted)] mb-2">从峰顶累计减仓 10/20/30/50% 那一刻，价格相对峰日收盘的均值。跌幅集中在减仓早期，越往后越钝化。</div>
-              <ReactECharts option={declineDepthOption} style={{ height: 280 }} opts={{ renderer: "svg" }} />
+              <EChart option={declineDepthOption} height={280} />
             </div>
           </div>
           <div className="rounded-lg p-3" style={{ background: "var(--card-hover)", borderLeft: "3px solid var(--primary)" }}>
@@ -915,19 +892,19 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
           <div className="text-xs text-[var(--muted)] mb-2">
             每个合约的窗口只有 80~90 个交易日，单合约 ρ 的抽样误差约 ±0.11——<b>只有分布有意义，单个数字不可过度解读</b>。
           </div>
-          <ReactECharts option={corrPerOption} style={{ height: 440 }} opts={{ renderer: "svg" }} />
+          <EChart option={corrPerOption} height={440} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
           <div>
             <div className="text-sm font-semibold mb-1">② 增仓期 vs 减仓期：谁的相关更强？</div>
             <div className="text-xs text-[var(--muted)] mb-2">以持仓峰为界拆分。若「减仓时价格更跟着持仓走」成立，黄色柱应显著高于绿色柱——实际相反。</div>
-            <ReactECharts option={corrPhaseOption} style={{ height: 260 }} opts={{ renderer: "svg" }} />
+            <EChart option={corrPhaseOption} height={260} />
           </div>
           <div>
             <div className="text-sm font-semibold mb-1">③ 领先滞后：不是谁领先谁，而是同步共振</div>
             <div className="text-xs text-[var(--muted)] mb-2">横轴为滞后阶数：负值=持仓变化在前，正值=价格在前。只有 0 阶有凸起，±1~5 日全在 0 附近。</div>
-            <ReactECharts option={corrLeadOption} style={{ height: 260 }} opts={{ renderer: "svg" }} />
+            <EChart option={corrLeadOption} height={260} />
           </div>
         </div>
 
@@ -936,7 +913,7 @@ export function OilShapeResearchCharts({ data }: { data: OilShapeResearchData })
           <div className="text-xs text-[var(--muted)] mb-2">
             把每日 ΔOI 在合约内部分成五档。若「减仓 → 下跌」对称成立，最左一档应为明显负值；实测最左档几乎为零甚至微正。
           </div>
-          <ReactECharts option={corrBucketOption} style={{ height: 280 }} opts={{ renderer: "svg" }} />
+          <EChart option={corrBucketOption} height={280} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">

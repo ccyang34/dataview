@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import ReactECharts from "echarts-for-react";
 import * as echarts from "echarts";
+import { EChart, useThemeColors } from "./EChart";
 import { CrushMarginData } from "@/lib/crush-margin";
 
 // Types for additional data
@@ -28,29 +28,6 @@ interface FullDashboardProps {
     mainPositionContracts?: string[];
     fullPriceData?: { date: string; value: number }[];
     title?: string;
-}
-
-/** 读取 CSS 变量作为图表颜色（适配深浅主题） */
-function useThemeColors() {
-    const [t, setT] = useState({ fg: "#0F172A", muted: "#64748B", border: "#E2E8F0", card: "#FFFFFF", split: "#EEF2F6" });
-    useEffect(() => {
-        const read = () => {
-            const cs = getComputedStyle(document.documentElement);
-            setT({
-                fg: cs.getPropertyValue("--foreground").trim() || "#0F172A",
-                muted: cs.getPropertyValue("--muted").trim() || "#64748B",
-                border: cs.getPropertyValue("--border").trim() || "#E2E8F0",
-                card: cs.getPropertyValue("--card").trim() || "#FFFFFF",
-                split: document.documentElement.classList.contains("dark") ? "#243247" : "#EEF2F6",
-            });
-        };
-        read();
-        window.addEventListener("resize", read);
-        const obs = new MutationObserver(read);
-        obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-        return () => { window.removeEventListener("resize", read); obs.disconnect(); };
-    }, []);
-    return t;
 }
 
 /** 协调现代色板（深浅主题通用） */
@@ -166,14 +143,6 @@ export function EChartsCrushMargin({
         axisPointer: { type: "line" as const, lineStyle: { color: t.muted, type: "dashed" as const } },
         ...(formatter ? { formatter } : {}),
     });
-    const dataZoom = [
-        { type: "inside" as const, start: 0, end: 100 },
-        { type: "slider" as const, height: 14, bottom: 4, start: 0, end: 100,
-          borderColor: "transparent", backgroundColor: t.split, fillerColor: "rgba(59,130,246,.15)",
-          handleStyle: { color: "#3B82F6" }, moveHandleStyle: { color: "#3B82F6" },
-          dataBackground: { lineStyle: { color: t.muted, opacity: .4 }, areaStyle: { color: t.muted, opacity: .12 } },
-          textStyle: { color: t.muted, fontSize: 9 } },
-    ];
     const grid = (right?: string) => ({ left: 6, right: right || 8, top: 30, bottom: 44, containLabel: true });
     const baseSeries = (name: string, values: any[], color: string, extra: Record<string, any> = {}) => ({
         name, type: "line", data: values, showSymbol: false, smooth: false,
@@ -202,7 +171,6 @@ export function EChartsCrushMargin({
             { type: "value", scale: true, axisLabel, splitLine, axisLine: { show: false } },
             { type: "value", scale: true, position: "right", axisLabel: { ...axisLabel, color: C.oilOverlay, formatter: (v: number) => (v / 1000).toFixed(1) + "k" }, splitLine: { show: false }, axisLine: { show: false } },
         ],
-        dataZoom,
         series: [
             { ...baseSeries("现货榨利", data.map(d => d.grossMargin), C.gross, { smooth: true, lineStyle: { color: C.gross, width: 2.2 },
                 markPoint: { symbol: "pin", symbolSize: 34, data: [
@@ -231,7 +199,6 @@ export function EChartsCrushMargin({
             { type: "value", scale: true, axisLabel, splitLine, axisLine: { show: false } },
             { type: "value", scale: true, position: "right", axisLabel: { ...axisLabel, color: C.ratio }, splitLine: { show: false }, axisLine: { show: false } },
         ],
-        dataZoom,
         series: [
             baseSeries("豆油基差", data.map(d => d.soybeanOilBasis), C.oilBasis, { lineStyle: { color: C.oilBasis, width: 1.4, type: "dashed" } }),
             baseSeries("豆粕基差", data.map(d => d.soybeanMealBasis), C.mealBasis, { lineStyle: { color: C.mealBasis, width: 1.4, type: "dashed" } }),
@@ -251,7 +218,6 @@ export function EChartsCrushMargin({
         xAxis: { type: "category", data: (oilData || []).map(d => d.date), boundaryGap: false,
             axisLabel: { ...axisLabel, formatter: fmtDate, hideOverlap: true }, axisLine: { lineStyle: { color: t.border } }, axisTick: { show: false } },
         yAxis: { type: "value", scale: true, axisLabel: { ...axisLabel, formatter: (v: number) => (v / 1000).toFixed(0) + "k" }, splitLine, axisLine: { show: false } },
-        dataZoom,
         series: [
             baseSeries("豆油(Y)", oilData?.map(d => d.soybeanOil) || [], C.soybeanOil, { lineStyle: { color: C.soybeanOil, width: 1.6 } }),
             baseSeries("棕榈油(P)", oilData?.map(d => d.palmOil) || [], C.palm, { lineStyle: { color: C.palm, width: 1.6 } }),
@@ -270,7 +236,6 @@ export function EChartsCrushMargin({
             { type: "value", scale: true, axisLabel: { ...axisLabel, color: C.soybeanOil, formatter: (v: number) => (v / 1000).toFixed(1) + "k" }, splitLine, axisLine: { show: false } },
             { type: "value", scale: true, position: "right", axisLabel: { ...axisLabel, color: C.soybeanMeal }, splitLine: { show: false }, axisLine: { show: false } },
         ],
-        dataZoom,
         series: [
             baseSeries("豆油", data.map(d => d.soybeanOilPrice), C.soybeanOil, { lineStyle: { color: C.soybeanOil, width: 1.6 } }),
             baseSeries("豆粕", data.map(d => d.soybeanMealPrice), C.soybeanMeal, { yAxisIndex: 1, lineStyle: { color: C.soybeanMeal, width: 1.5 } }),
@@ -317,8 +282,7 @@ export function EChartsCrushMargin({
                 { type: "value", scale: true, axisLabel: { ...axisLabel, formatter: (v: number) => (v / 1000).toFixed(0) + "k" }, splitLine, axisLine: { show: false } },
                 { type: "value", scale: true, position: "right", axisLabel: { ...axisLabel, color: C.soybeanOil, formatter: (v: number) => (v / 1000).toFixed(1) + "k" }, splitLine: { show: false }, axisLine: { show: false } },
             ],
-            dataZoom,
-            series,
+                series,
         };
     };
 
@@ -377,8 +341,7 @@ export function EChartsCrushMargin({
                 { type: "value", scale: true, axisLabel: { ...axisLabel, formatter: (v: number) => (v / 1000).toFixed(0) + "k" }, splitLine, axisLine: { show: false } },
                 { type: "value", scale: true, position: "right", axisLabel: { ...axisLabel, color: C.spotPrice, formatter: (v: number) => (v / 1000).toFixed(1) + "k" }, splitLine: { show: false }, axisLine: { show: false } },
             ],
-            dataZoom,
-            series,
+                series,
         };
     };
 
@@ -420,8 +383,7 @@ export function EChartsCrushMargin({
             <ChartCard id="margin" title={`压榨利润走势 · ${title}`} accent={C.gross}
                 extra={<span className="text-[11px] text-[var(--muted)] tabular-nums">最高 {n0(marginMax)} · 最低 {n0(marginMin)}</span>}>
                 <div className="h-[260px] sm:h-[340px]">
-                    <ReactECharts option={getMarginOption()} style={{ height: "100%", width: "100%" }}
-                        onEvents={onMarginEvents} opts={{ renderer: "svg" }} notMerge={true} />
+                    <EChart option={getMarginOption()} height="100%" onEvents={onMarginEvents} />
                 </div>
             </ChartCard>
 
@@ -430,22 +392,19 @@ export function EChartsCrushMargin({
                 <ChartCard id="basis" title={`基差走势 & 油粕比 · ${currentBasisData.spotOilMealRatio.toFixed(3)}`} accent={C.ratio}
                     extra={activeBasisData && <span className="text-[10px] text-[var(--muted)]">{activeBasisData.date}</span>}>
                     <div className="h-[240px] sm:h-[280px]">
-                        <ReactECharts option={getBasisOption()} style={{ height: "100%", width: "100%" }}
-                            onEvents={onBasisEvents} opts={{ renderer: "svg" }} notMerge={true} />
+                        <EChart option={getBasisOption()} height="100%" onEvents={onBasisEvents} />
                     </div>
                 </ChartCard>
 
                 <ChartCard id="oil" title="油脂板块价格对比（豆 · 棕 · 菜）" accent={C.palm}>
                     <div className="h-[240px] sm:h-[280px]">
-                        <ReactECharts option={getOilComparisonOption()} style={{ height: "100%", width: "100%" }}
-                            opts={{ renderer: "svg" }} notMerge={true} />
+                        <EChart option={getOilComparisonOption()} height="100%" />
                     </div>
                 </ChartCard>
 
                 <ChartCard id="futures" title="期货价格走势（双轴）" accent={C.soybeanOil}>
                     <div className="h-[240px] sm:h-[280px]">
-                        <ReactECharts option={getFuturesOption()} style={{ height: "100%", width: "100%" }}
-                            opts={{ renderer: "svg" }} notMerge={true} />
+                        <EChart option={getFuturesOption()} height="100%" />
                     </div>
                 </ChartCard>
 
@@ -458,8 +417,7 @@ export function EChartsCrushMargin({
                         </span>
                     }>
                     <div className="h-[240px] sm:h-[280px]">
-                        <ReactECharts option={getPositionOption()} style={{ height: "100%", width: "100%" }}
-                            opts={{ renderer: "svg" }} notMerge={true} />
+                        <EChart option={getPositionOption()} height="100%" />
                     </div>
                 </ChartCard>
             </div>
@@ -472,8 +430,7 @@ export function EChartsCrushMargin({
                     </span>
                 }>
                 <div className="h-[260px] sm:h-[320px]">
-                    <ReactECharts option={getMainPositionOption()} style={{ height: "100%", width: "100%" }}
-                        opts={{ renderer: "svg" }} notMerge={true} />
+                    <EChart option={getMainPositionOption()} height="100%" />
                 </div>
             </ChartCard>
         </div>

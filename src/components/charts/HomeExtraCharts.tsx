@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useMemo } from "react";
-import ReactECharts from "echarts-for-react";
-import { MarginPoint, useThemeColors } from "@/components/charts/HomeCharts";
+import { MarginPoint } from "@/components/charts/HomeCharts";
+import { EChart, useThemeColors } from "./EChart";
 
 const SOY = "#A32D2D";
 const PALM = "#185FA5";
@@ -100,7 +100,7 @@ export function TermStructureChart({ ys, ps }: { ys: TermPoint[]; ps: TermPoint[
       series: [ser("豆油", mY, SOY), ser("棕榈油", mP, PALM)],
     };
   }, [ys, ps, t]);
-  return <ReactECharts option={option} style={{ height: 270, width: "100%" }} notMerge opts={{ renderer: "svg" }} />;
+  return <EChart option={option} height={270} />;
 }
 
 /* ---------------- 2. 现货基差走势（豆油 / 豆粕） ---------------- */
@@ -153,7 +153,7 @@ export function BasisChart({ data }: { data: MarginPoint[] }) {
       ],
     };
   }, [data, t]);
-  return <ReactECharts option={option} style={{ height: 270, width: "100%" }} notMerge opts={{ renderer: "svg" }} />;
+  return <EChart option={option} height={270} />;
 }
 
 /* ---------------- 3. 豆棕价差 + 油粕比（双轴） ---------------- */
@@ -235,7 +235,7 @@ export function SpreadRatioChart({ spreads, margin }: { spreads: SpreadsData | n
       ],
     };
   }, [spreads, margin, t]);
-  return <ReactECharts option={option} style={{ height: 270, width: "100%" }} notMerge opts={{ renderer: "svg" }} />;
+  return <EChart option={option} height={270} />;
 }
 
 /* ---------------- 4. 大商所注册仓单（豆油 / 棕榈油 / 豆粕） ---------------- */
@@ -291,7 +291,7 @@ export function WarehouseChart({ data }: { data: WarehouseData }) {
       ],
     };
   }, [data, t]);
-  return <ReactECharts option={option} style={{ height: 270, width: "100%" }} notMerge opts={{ renderer: "svg" }} />;
+  return <EChart option={option} height={270} />;
 }
 
 /* ---------------- 5. 前 20 会员净持仓（主力合约，多−空） ---------------- */
@@ -363,5 +363,5 @@ export function SeatTop20Chart({ data }: { data: SeatTop20Data }) {
       })),
     };
   }, [data, t]);
-  return <ReactECharts option={option} style={{ height: 290, width: "100%" }} notMerge opts={{ renderer: "svg" }} />;
+  return <EChart option={option} height={290} />;
 }

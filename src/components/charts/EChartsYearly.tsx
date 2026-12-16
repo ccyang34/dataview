@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import ReactECharts from "echarts-for-react";
+import { EChart, useThemeColors } from "./EChart";
 
 export interface YearlyDataPoint {
     date: string; // 原始日期 YYYY-MM-DD
@@ -29,28 +29,6 @@ const YEAR_COLORS = [
     "#F97316", // 橙
 ];
 const colorOf = (idx: number) => YEAR_COLORS[idx % YEAR_COLORS.length];
-
-/** 读取 CSS 变量（适配深浅主题） */
-function useThemeColors() {
-    const [t, setT] = useState({ fg: "#0F172A", muted: "#64748B", border: "#E2E8F0", card: "#FFFFFF" });
-    useEffect(() => {
-        const read = () => {
-            const cs = getComputedStyle(document.documentElement);
-            setT({
-                fg: cs.getPropertyValue("--foreground").trim() || "#0F172A",
-                muted: cs.getPropertyValue("--muted").trim() || "#64748B",
-                border: cs.getPropertyValue("--border").trim() || "#E2E8F0",
-                card: cs.getPropertyValue("--card").trim() || "#FFFFFF",
-            });
-        };
-        read();
-        window.addEventListener("resize", read);
-        const obs = new MutationObserver(read);
-        obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-        return () => { window.removeEventListener("resize", read); obs.disconnect(); };
-    }, []);
-    return t;
-}
 
 const getMonthDay = (dateStr: string) => {
     const parts = dateStr.split("-");
@@ -185,8 +163,7 @@ export function EChartsYearly({
                 </div>
             </div>
             <div style={{ height: isMobile ? 280 : height }}>
-                <ReactECharts option={option} style={{ height: "100%", width: "100%" }}
-                    opts={{ renderer: "svg" }} notMerge={true} />
+                <EChart option={option} height="100%" />
             </div>
             <div className="flex justify-between text-[11px] text-[var(--muted)] border-t border-[var(--border)] pt-2 mt-1 tabular-nums">
                 <span>{valueLabel}最高 <b className="text-[var(--foreground)] font-medium">{max.toFixed(0)}</b></span>

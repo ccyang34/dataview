@@ -1,42 +1,16 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import ReactECharts from "echarts-for-react";
+import React, { useMemo } from "react";
+import { EChart, useThemeColors } from "./EChart";
+
+export { useThemeColors };
+export type { ThemeColors } from "./EChart";
 
 const UP = "#E24B4A";
 const DOWN = "#1D9E75";
 const SOY = "#A32D2D";
 const PALM = "#185FA5";
 const MEAL = "#BA7517";
-
-/** 读取 CSS 变量作为图表颜色（适配深浅主题） */
-export function useThemeColors() {
-  const [t, setT] = useState({ fg: "#0F172A", muted: "#64748B", border: "#E2E8F0", card: "#FFFFFF", split: "#EEF2F6" });
-  useEffect(() => {
-    const read = () => {
-      const cs = getComputedStyle(document.documentElement);
-      setT({
-        fg: cs.getPropertyValue("--foreground").trim() || "#0F172A",
-        muted: cs.getPropertyValue("--muted").trim() || "#64748B",
-        border: cs.getPropertyValue("--border").trim() || "#E2E8F0",
-        card: cs.getPropertyValue("--card").trim() || "#FFFFFF",
-        split: document.documentElement.classList.contains("dark") ? "#2a3949" : "#EEF2F6",
-      });
-    };
-    read();
-    window.addEventListener("resize", read);
-    const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-    mq?.addEventListener?.("change", read);
-    const obs = new MutationObserver(read);
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => {
-      window.removeEventListener("resize", read);
-      mq?.removeEventListener?.("change", read);
-      obs.disconnect();
-    };
-  }, []);
-  return t;
-}
 
 function baseOption(t: ReturnType<typeof useThemeColors>) {
   return {
@@ -126,7 +100,7 @@ export function MarginTrendChart({ data }: { data: MarginPoint[] }) {
       ],
     };
   }, [data, t]);
-  return <ReactECharts option={option} style={{ height: 290, width: "100%" }} notMerge opts={{ renderer: "svg" }} />;
+  return <EChart option={option} height={290} />;
 }
 
 /* ---------------- 2. 主力价格走势 ---------------- */
@@ -167,7 +141,7 @@ export function PriceTrendChart({ y, p }: { y: HistoryBlock | null; p: HistoryBl
       ],
     };
   }, [y, p, t]);
-  return <ReactECharts option={option} style={{ height: 290, width: "100%" }} notMerge opts={{ renderer: "svg" }} />;
+  return <EChart option={option} height={290} />;
 }
 
 /* ---------------- 3. 主力持仓量走势（OI，万手） ---------------- */
@@ -196,7 +170,7 @@ export function OiTrendChart({ y, p }: { y: HistoryBlock | null; p: HistoryBlock
       ],
     };
   }, [y, p, t]);
-  return <ReactECharts option={option} style={{ height: 270, width: "100%" }} notMerge opts={{ renderer: "svg" }} />;
+  return <EChart option={option} height={270} />;
 }
 
 /* ---------------- 4. 中粮席位净持仓走势 ---------------- */
@@ -230,7 +204,7 @@ export function SeatPositionChart({ data }: { data: SeatSeries }) {
       ],
     };
   }, [data, t]);
-  return <ReactECharts option={option} style={{ height: 270, width: "100%" }} notMerge opts={{ renderer: "svg" }} />;
+  return <EChart option={option} height={270} />;
 }
 
 export const CHART_COLORS = { UP, DOWN, SOY, PALM, MEAL };
