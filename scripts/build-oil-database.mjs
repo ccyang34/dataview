@@ -519,6 +519,27 @@ if (PALM_SEAT) {
     corrRows
   );
 
+  // 补充口径：只看单边空单（不扣多单）的相关性对照
+  const shortCorrRows = [];
+  for (const [k, c] of Object.entries(PS.correlations)) {
+    if (!c.short) continue;
+    shortCorrRows.push({
+      member: PS.members[k]?.name || k,
+      level_p20: num(c.short.levelP20), level_f20: num(c.short.levelF20),
+      d5_p5: num(c.short.d5P5), d20_p20: num(c.short.d20P20), d20_f20: num(c.short.d20F20),
+      n_d5_p5: c.short.n?.d5P5 ?? null, n_d20_p20: c.short.n?.d20P20 ?? null,
+    });
+  }
+  table(
+    "palm_seat_short_corr",
+    "棕榈油外资席位补充口径：单边空单（剔除多单）水平/5日、20日变化与价格的 Pearson 相关",
+    [
+      ["member", "TEXT"], ["level_p20", "REAL"], ["level_f20", "REAL"], ["d5_p5", "REAL"],
+      ["d20_p20", "REAL"], ["d20_f20", "REAL"], ["n_d5_p5", "INTEGER"], ["n_d20_p20", "INTEGER"],
+    ],
+    shortCorrRows
+  );
+
   const yearlyRows = [];
   for (const y of PS.yearly) {
     for (const k of ["jpm", "gs", "cofco"]) {

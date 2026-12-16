@@ -87,6 +87,15 @@ export interface PalmLeadLag {
   n: number;
 }
 
+export interface PalmShortCorr {
+  levelP20: number | null;
+  levelF20: number | null;
+  d5P5: number | null;
+  d20P20: number | null;
+  d20F20: number | null;
+  n: { d5P5: number; d20P20: number };
+}
+
 export interface PalmCorr {
   levelPrice: number | null;
   levelP20: number | null;
@@ -97,6 +106,7 @@ export interface PalmCorr {
   d20P20: number | null;
   d20F20: number | null;
   n: { d20P20: number; d20F20: number };
+  short: PalmShortCorr;
   leadLag: PalmLeadLag[];
 }
 

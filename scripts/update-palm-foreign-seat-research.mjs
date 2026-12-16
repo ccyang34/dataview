@@ -499,11 +499,19 @@ function buildAnalytics(daily, pos) {
   const m = rows.length;
   const dates = rows.map((r) => r.date);
 
-  // 变化 d1/d5/d20
+  // 变化 d1/d5/d20（净空 = 空单 − 多单）
   for (const k of MEMBER_KEYS) {
     for (const h of [1, 5, 20]) {
       rows.forEach((r, i) => {
         r[`${k}_d${h}`] = i >= h ? r[`${k}_net`] - rows[i - h][`${k}_net`] : null;
+      });
+    }
+  }
+  // 单边空单（剔除多单）的变化 sd1/sd5/sd20：仅用于「只算空单」口径的补充对照
+  for (const k of MEMBER_KEYS) {
+    for (const h of [1, 5, 20]) {
+      rows.forEach((r, i) => {
+        r[`${k}_sd${h}`] = i >= h ? r[`${k}_s`] - rows[i - h][`${k}_s`] : null;
       });
     }
   }
@@ -530,6 +538,15 @@ function buildAnalytics(daily, pos) {
       d20P20: round(c(`${k}_d20`, "p20").corr, 3),
       d20F20: round(c(`${k}_d20`, "f20").corr, 3),
       n: { d20P20: c(`${k}_d20`, "p20").n, d20F20: c(`${k}_d20`, "f20").n },
+      // 补充口径：只看单边空单（不扣多单）——变化与水平分别与价格配对
+      short: {
+        levelP20: round(c(`${k}_s`, "p20").corr, 3),
+        levelF20: round(c(`${k}_s`, "f20").corr, 3),
+        d5P5: round(c(`${k}_sd5`, "p5").corr, 3),
+        d20P20: round(c(`${k}_sd20`, "p20").corr, 3),
+        d20F20: round(c(`${k}_sd20`, "f20").corr, 3),
+        n: { d5P5: c(`${k}_sd5`, "p5").n, d20P20: c(`${k}_sd20`, "p20").n },
+      },
       leadLag,
     };
   }

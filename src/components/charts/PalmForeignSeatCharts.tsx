@@ -93,9 +93,9 @@ function Card({
   );
 }
 
-function Th({ children, right }: { children: React.ReactNode; right?: boolean }) {
+function Th({ children, right, className = "" }: { children: React.ReactNode; right?: boolean; className?: string }) {
   return (
-    <th className={`py-1.5 px-2 font-medium whitespace-nowrap ${right ? "text-right" : "text-left"}`}>{children}</th>
+    <th className={`py-1.5 px-2 font-medium whitespace-nowrap ${right ? "text-right" : "text-left"} ${className}`}>{children}</th>
   );
 }
 function Td({
@@ -609,6 +609,8 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
                 20 日净空变化与<b>同期</b> 20 日涨跌的相关系数：摩根 <b className="text-[var(--foreground)]">{fmtSigned(cj.d20P20)}</b>、高盛{" "}
                 <b className="text-[var(--foreground)]">{fmtSigned(cg.d20P20)}</b>（负号 = 涨时减空、跌时加空）。
                 <br />
+                两家强度几乎相同；只看单边空单时，高盛 5 日同步略紧、摩根 20 日变化略紧，差值都在统计噪声内（见 PART 02 对照表）。
+                <br />
                 五分组里减空最多的一组此前 20 日平均 <b className={numTone(groups.jpm[0].past20)}>{fmtPct(groups.jpm[0].past20)}</b>，加空最多的一组平均{" "}
                 <b className={numTone(groups.jpm[4].past20)}>{fmtPct(groups.jpm[4].past20)}</b>（摩根）。
               </p>
@@ -827,6 +829,52 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           </div>
           <div className="text-[10px] text-[var(--muted)] mt-2">
             相关系数为 Pearson 简单相关，只用双方都有效的交易日；重叠的前后 20 日窗口会低估标准误，因此本报告不把它当显著性检验，只看方向与量级。
+          </div>
+
+          {/* 补充口径：只看单边空单（剔除多单） */}
+          <div className="mt-4 rounded-lg p-3" style={{ background: "var(--card-hover)" }}>
+            <div className="text-xs font-semibold">补充口径：只看单边空单（剔除多单），高盛是否更紧？</div>
+            <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed">
+              把多单拿掉、只用「空单存量」与「空单变化」和价格配对：高盛在 5 日同步和空单水平上略紧，摩根在 20 日变化上略紧。
+              四行差值（高盛 − 摩根）经 20 日分块自助法（3000 次）检验，95% 置信区间全部跨 0——<b className="text-[var(--foreground)]">两家强度分不出高下</b>。
+              未来 20 日一项高盛为 {fmtSigned(cg.short.levelF20, 3)}（摩根 {fmtSigned(cj.short.levelF20, 3)}），即使为负也只相当于 R² 约{" "}
+              {(Math.pow(Math.abs(cg.short.levelF20 ?? 0), 2) * 100).toFixed(1)}%，仍是弱相关；结论不变：都是同步镜像，不是领先信号。
+            </p>
+            <div className="overflow-x-auto mt-2">
+              <table className="w-full text-[11px]">
+                <thead className="text-[var(--muted)] border-b border-[var(--border)]">
+                  <tr>
+                    <Th>单边空单口径</Th>
+                    <Th right>摩根大通</Th>
+                    <Th right>高盛</Th>
+                    <Th right className="hidden sm:table-cell">差值（高盛 − 摩根）</Th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {[
+                    { label: "空单变化 5 日 × 同期 5 日", a: cj.short.d5P5, b: cg.short.d5P5 },
+                    { label: "空单变化 20 日 × 同期 20 日", a: cj.short.d20P20, b: cg.short.d20P20 },
+                    { label: "空单水平 × 过去 20 日涨跌", a: cj.short.levelP20, b: cg.short.levelP20 },
+                    { label: "空单水平 × 未来 20 日涨跌", a: cj.short.levelF20, b: cg.short.levelF20 },
+                  ].map(({ label, a, b }) => {
+                    const diff = a != null && b != null ? b - a : null;
+                    return (
+                      <tr key={label}>
+                        <Td>{label}</Td>
+                        <Td right>{fmtSigned(a, 3)}</Td>
+                        <Td right>{fmtSigned(b, 3)}</Td>
+                        <Td right className="hidden sm:table-cell">{diff == null ? "—" : `${diff > 0 ? "+" : ""}${diff.toFixed(3)}`}</Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="text-[10px] text-[var(--muted)] mt-2 leading-relaxed">
+              读数：负号越强 = 该口径下与价格越同步（涨时减空 / 跌时加空）；差值 = 高盛 − 摩根（窄屏只显示两列）。对照主口径（净空 = 空单 − 多单）：20 日变化 vs 同期
+              摩根 {fmtSigned(cj.d20P20, 3)} / 高盛 {fmtSigned(cg.d20P20, 3)}；250 日滚动相关中位 摩根 {rollJ.median?.toFixed(2)} / 高盛{" "}
+              {rollG.median?.toFixed(2)}（摩根更稳）。样本 n = {cj.short.n.d5P5}（5 日变化）/ {cj.short.n.d20P20}（20 日变化）。
+            </div>
           </div>
         </Card>
 
