@@ -202,34 +202,28 @@ export interface PalmRolling {
   cofco: (number | null)[];
 }
 
-export interface PalmDevTierStat {
+export interface PalmBandStat {
   n: number;
   avgF20: number | null;
   absF20: number | null;
   medAbsF20: number | null;
   er20: number | null;
-  normAbs20: number | null;
-  big2Pct: number | null;
   winRate: number | null;
+  /** 同一分区内过去 20 日平均涨跌（%），用于说明偏离是同步/滞后于价格 */
+  avgPast20?: number | null;
 }
 
-export interface PalmDevTier extends PalmDevTierStat {
+export interface PalmBandTier extends PalmBandStat {
   key: string;
   label: string;
 }
 
-export interface PalmDevSignedRow {
-  key: string;
+export interface PalmBandZone extends PalmBandStat {
+  key: "above" | "inside" | "below" | string;
   label: string;
-  n: number;
-  avgF20: number | null;
-  winRate: number | null;
-  absF20: number | null;
-  er20: number | null;
-  big2Pct: number | null;
 }
 
-export interface PalmDevHorizonBlock {
+export interface PalmBandHorizonBlock {
   n: number;
   avgF: number | null;
   absF: number | null;
@@ -237,15 +231,14 @@ export interface PalmDevHorizonBlock {
   winRate: number | null;
 }
 
-export interface PalmDevHorizon {
+export interface PalmBandHorizon {
   h: number;
-  extreme: PalmDevHorizonBlock;
-  calm: PalmDevHorizonBlock;
-  diffAbs: number | null;
-  diffEr: number | null;
+  above: PalmBandHorizonBlock;
+  below: PalmBandHorizonBlock;
+  calm: PalmBandHorizonBlock;
 }
 
-export interface PalmDevBootstrapBlock {
+export interface PalmBandBootBlock {
   diff: number | null;
   ciLow: number | null;
   ciHigh: number | null;
@@ -253,62 +246,92 @@ export interface PalmDevBootstrapBlock {
   nCalm: number;
 }
 
-export interface PalmDevSignal {
-  key: string;
-  member: "jpm" | "gs" | "comb";
-  memberName: string;
-  kind: "level" | "d20" | "d5" | "resid";
-  kindLabel: string;
-  label: string;
-  latestZ: number | null;
-  latestDate: string;
-  tiers: PalmDevTier[];
-  signed: PalmDevSignedRow[];
-  horizons: PalmDevHorizon[];
-  spearman: {
-    absZ_absF: number | null;
-    absZ_er: number | null;
-    z_absF: number | null;
-    z_er: number | null;
-    z_f20: number | null;
+export interface PalmBandOffset {
+  usable: number;
+  absHigher: number;
+  erHigher: number;
+}
+
+export interface PalmBandEpisodes {
+  days: number;
+  episodes: number;
+}
+
+export interface PalmBandLatest {
+  date: string;
+  short: number | null;
+  mid: number | null;
+  upper: number | null;
+  lower: number | null;
+  z: number | null;
+  zone: "above" | "inside" | "below";
+}
+
+export interface PalmBandMember {
+  key: "jpm" | "gs" | "comb";
+  name: string;
+  latest: PalmBandLatest;
+  tiers: PalmBandTier[];
+  zones: { above: PalmBandZone; inside: PalmBandZone; below: PalmBandZone };
+  horizons: PalmBandHorizon[];
+  bootstrap: {
+    ext: { abs: PalmBandBootBlock; er: PalmBandBootBlock };
+    above: { abs: PalmBandBootBlock; er: PalmBandBootBlock };
+    below: { abs: PalmBandBootBlock; er: PalmBandBootBlock };
   };
-  bootstrap: { abs: PalmDevBootstrapBlock; er: PalmDevBootstrapBlock };
-  offsets: { usable: number; absHigher: number; erHigher: number };
-  episodes: {
-    high15: { days: number; episodes: number };
-    extreme2: { days: number; episodes: number };
-  };
+  offsets: { ext: PalmBandOffset; above: PalmBandOffset; below: PalmBandOffset };
+  episodes: { above2: PalmBandEpisodes; below2: PalmBandEpisodes; extreme2: PalmBandEpisodes };
+}
+
+export interface PalmBandWindowRow {
+  above: PalmBandStat;
+  below: PalmBandStat;
+  calm: PalmBandStat;
+}
+
+export interface PalmBandRobustness {
+  window: number;
+  jpm: PalmBandWindowRow;
+  gs: PalmBandWindowRow;
+  comb: PalmBandWindowRow;
 }
 
 export interface PalmDeviationSeries {
   dates: string[];
-  jpm_level: (number | null)[];
-  gs_level: (number | null)[];
-  comb_level: (number | null)[];
-  jpm_d20: (number | null)[];
-  gs_d20: (number | null)[];
-  comb_d20: (number | null)[];
-  jpm_d5: (number | null)[];
-  gs_d5: (number | null)[];
-  comb_d5: (number | null)[];
-  jpm_resid: (number | null)[];
-  gs_resid: (number | null)[];
-  comb_resid: (number | null)[];
+  jpm_short: (number | null)[];
+  jpm_mid: (number | null)[];
+  jpm_upper: (number | null)[];
+  jpm_lower: (number | null)[];
+  jpm_z: (number | null)[];
+  gs_short: (number | null)[];
+  gs_mid: (number | null)[];
+  gs_upper: (number | null)[];
+  gs_lower: (number | null)[];
+  gs_z: (number | null)[];
+  comb_short: (number | null)[];
+  comb_mid: (number | null)[];
+  comb_upper: (number | null)[];
+  comb_lower: (number | null)[];
+  comb_z: (number | null)[];
   fwdAbs20: (number | null)[];
   er20: (number | null)[];
 }
 
+/** 空仓数量偏离度：中轨=过去 N 日均值，上下轨=中轨 ± 2σ（布林带口径） */
 export interface PalmDeviation {
+  subject: string;
+  unit: string;
+  k: number;
   window: number;
-  minPeriods: number;
+  windows: number[];
   horizon: number;
   horizons: number[];
   blockLen: number;
   bootstrapB: number;
-  baseline: PalmDevTierStat;
-  signals: Record<string, PalmDevSignal>;
+  baseline: PalmBandStat;
+  members: Record<"jpm" | "gs" | "comb", PalmBandMember>;
+  robustness: PalmBandRobustness[];
   series: PalmDeviationSeries;
-  latest: Record<string, number | null>;
 }
 
 export interface PalmForeignSeatData {

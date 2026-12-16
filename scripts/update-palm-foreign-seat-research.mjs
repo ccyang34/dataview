@@ -657,13 +657,15 @@ function buildAnalytics(daily, pos) {
     }));
   }
 
-  /* ================= 偏离度（z-score）与未来趋势 =================
-   * 未来 20 日绝对涨跌 |f20| 与趋势效率 ER20 = |Σlog(1+ret1)| / Σ|log(1+ret1)|
-   * 都按主力连续日线日历（main）向前取 t+1..t+h；t 为席位面板交易日。
-   * z：过去 250 个席位交易日滚动标准化（至少 60 个有效值）；
-   * 同步残差 z：过去 250 日净空对主力收盘价 OLS 回归的残差再标准化（至少 120 个点）。
-   * 分档：|z| <0.5 / 0.5–1 / 1–1.5 / 1.5–2 / ≥2；符号分档见 signed。
-   * 稳健性：20 日块自助法（2000 次）与 20 个 20 日步长子样本。
+  /* ================= 空仓数量偏离度（均值 ± 2σ 轨道）与未来趋势 =================
+   * 口径：对摩根大通 / 高盛 / 两家合计的「空单持仓量（空仓数量）」逐日序列：
+   *   中轨 = 过去 N 个席位交易日均值（均值走势）；σ = 同期总体标准差（布林带惯例）；
+   *   上轨 = 中轨 + 2σ，下轨 = 中轨 − 2σ；上下轨之间为常态区；
+   *   偏离度 z = (空仓数量 − 中轨) / σ：z ≥ +2 = 突破上轨（空仓拥挤），z ≤ −2 = 跌破下轨（空仓极低）。
+   * 主口径 N=20（布林带经典参数 20 / 2），另算 N=60 / 120 / 250 作稳健性对照。
+   * 未来 20 日趋势：|f20| 与趋势效率 ER20 = |Σlog(1+ret1)| / Σ|log(1+ret1)|；
+   *   按主力连续日线日历（main）向前取 t+1..t+h；t 为席位面板交易日。
+   * 稳健性：20 日块自助法（2000 次，固定种子）与 20 个步长 20 日子样本。
    */
   const DEV_HORIZONS = [5, 10, 20, 40];
   const fwdByH = {};
@@ -679,57 +681,33 @@ function buildAnalytics(daily, pos) {
         sa += Math.abs(logr[k]);
       }
       if (!ok) continue;
-      let norm = null;
-      if (h === 20) {
-        const pre = [];
-        for (let k = Math.max(0, mi - 19); k <= mi; k++) if (logr[k] != null) pre.push(logr[k]);
-        if (pre.length >= 15) {
-          const sd = stdev(pre);
-          if (sd && sd > 0) norm = Math.abs(s) / (sd * Math.sqrt(20));
-        }
-      }
-      arr[i] = { f: Math.expm1(s) * 100, abs: Math.abs(Math.expm1(s)) * 100, er: sa > 0 ? Math.abs(s) / sa : null, norm };
+      arr[i] = { f: Math.expm1(s) * 100, abs: Math.abs(Math.expm1(s)) * 100, er: sa > 0 ? Math.abs(s) / sa : null };
     }
     fwdByH[h] = arr;
   }
 
-  const rollingZDev = (arr, win = 250, min = 60) => {
-    const out = blanks(m);
-    for (let i = min - 1; i < m; i++) {
+  const BAND_K = 2;
+  const BAND_WIN_MAIN = 20;
+  const BAND_WINDOWS = [20, 60, 120, 250];
+  /** 均值 ± Kσ 轨道：中轨 / 上下轨 / z（z = (值−中轨)/σ） */
+  const shortBand = (arr, win) => {
+    const mid = blanks(m), sdArr = blanks(m), upper = blanks(m), lower = blanks(m), z = blanks(m);
+    for (let i = win - 1; i < m; i++) {
       const w = [];
-      for (let j = Math.max(0, i - win + 1); j <= i; j++) {
+      for (let j = i - win + 1; j <= i; j++) {
         const v = arr[j];
         if (v != null && Number.isFinite(v)) w.push(v);
       }
-      if (w.length < min || arr[i] == null) continue;
-      const sd = stdev(w);
-      if (sd && sd > 0) out[i] = (arr[i] - mean(w)) / sd;
+      if (w.length < Math.max(10, Math.ceil(win * 0.8)) || arr[i] == null) continue;
+      const mu = mean(w);
+      const sd = Math.sqrt(w.reduce((s, v) => s + (v - mu) ** 2, 0) / w.length);
+      mid[i] = mu;
+      sdArr[i] = sd;
+      upper[i] = mu + BAND_K * sd;
+      lower[i] = mu - BAND_K * sd;
+      if (sd > 0) z[i] = (arr[i] - mu) / sd;
     }
-    return out;
-  };
-  const residZDev = (netArr) => {
-    const out = blanks(m);
-    for (let i = 249; i < m; i++) {
-      const xs = [], ys = [];
-      for (let j = i - 249; j <= i; j++) {
-        if (netArr[j] == null || rows[j].close == null) continue;
-        xs.push(rows[j].close);
-        ys.push(netArr[j]);
-      }
-      if (xs.length < 120 || netArr[i] == null) continue;
-      const mx = mean(xs), my = mean(ys);
-      let sxx = 0, sxy = 0;
-      for (let q = 0; q < xs.length; q++) {
-        sxx += (xs[q] - mx) ** 2;
-        sxy += (xs[q] - mx) * (ys[q] - my);
-      }
-      if (sxx <= 0) continue;
-      const beta = sxy / sxx, alpha = my - beta * mx;
-      const res = xs.map((x, q) => ys[q] - (alpha + beta * x));
-      const sd = stdev(res);
-      if (sd && sd > 0) out[i] = (netArr[i] - (alpha + beta * rows[i].close)) / sd;
-    }
-    return out;
+    return { mid, sd: sdArr, upper, lower, z };
   };
 
   const devTierDefs = [
@@ -738,13 +716,6 @@ function buildAnalytics(daily, pos) {
     { key: "elev", label: "1–1.5σ", lo: 1, hi: 1.5 },
     { key: "high", label: "1.5–2σ", lo: 1.5, hi: 2 },
     { key: "ext", label: "极端 ≥2σ", lo: 2, hi: Infinity },
-  ];
-  const devSignedDefs = [
-    { key: "le-2", label: "z ≤ −2", test: (z) => z <= -2 },
-    { key: "-2~-1", label: "−2 ~ −1", test: (z) => z > -2 && z <= -1 },
-    { key: "-1~1", label: "−1 ~ +1", test: (z) => z > -1 && z < 1 },
-    { key: "1~2", label: "1 ~ 2", test: (z) => z >= 1 && z < 2 },
-    { key: "ge2", label: "z ≥ +2", test: (z) => z >= 2 },
   ];
   const hStatDev = (idxs, h) => {
     const ok = idxs.filter((i) => fwdByH[h][i] != null);
@@ -762,20 +733,19 @@ function buildAnalytics(daily, pos) {
   };
   const tierStatDev = (idxs) => {
     const ok = idxs.filter((i) => fwdByH[20][i] != null);
-    if (!ok.length) return { n: 0, avgF20: null, absF20: null, medAbsF20: null, er20: null, normAbs20: null, big2Pct: null, winRate: null };
+    if (!ok.length) return { n: 0, avgF20: null, absF20: null, medAbsF20: null, er20: null, winRate: null };
     const f = ok.map((i) => fwdByH[20][i].f);
     const a = ok.map((i) => fwdByH[20][i].abs);
     const e = ok.map((i) => fwdByH[20][i].er);
-    const nr = ok.map((i) => fwdByH[20][i].norm).filter((v) => v != null);
+    const past = ok.map((i) => rows[i].p20).filter((v) => v != null).map((v) => v * 100);
     return {
       n: ok.length,
       avgF20: round(mean(f), 2),
       absF20: round(mean(a), 2),
       medAbsF20: round(median(a), 2),
       er20: round(mean(e), 3),
-      normAbs20: nr.length ? round(mean(nr), 2) : null,
-      big2Pct: round((a.filter((v) => v >= 2).length / a.length) * 100, 1),
       winRate: round((f.filter((v) => v > 0).length / f.length) * 100, 1),
+      avgPast20: past.length ? round(mean(past), 2) : null,
     };
   };
   const devIdx = (z, pred) => {
@@ -783,10 +753,10 @@ function buildAnalytics(daily, pos) {
     for (let i = 0; i < m; i++) if (z[i] != null && pred(z[i])) out.push(i);
     return out;
   };
-  const devEpisodes = (z, thr) => {
+  const devEpisodes = (z, pred) => {
     let days = 0, episodes = 0, inEp = false;
     for (let i = 0; i < m; i++) {
-      const hit = z[i] != null && Math.abs(z[i]) >= thr;
+      const hit = z[i] != null && pred(z[i]);
       if (hit) {
         days++;
         if (!inEp) {
@@ -804,7 +774,13 @@ function buildAnalytics(daily, pos) {
       return s / 4294967296;
     };
   };
-  const bootDiffDev = (z, metricKey, digits) => {
+  const predExt = (v) => Math.abs(v) >= BAND_K;
+  const predCalm = (v) => Math.abs(v) < 0.5;
+  const predAbove = (v) => v >= BAND_K;
+  const predBelow = (v) => v <= -BAND_K;
+  const predInside = (v) => v > -BAND_K && v < BAND_K;
+
+  const bootDiffDev = (z, metricKey, digits, hiPred, loPred) => {
     const block = 20, B = 2000, nBlocks = Math.ceil(m / block);
     const val = (i) => {
       const rec = fwdByH[20][i];
@@ -815,10 +791,11 @@ function buildAnalytics(daily, pos) {
     for (let i = 0; i < m; i++) {
       const y = val(i);
       if (y == null || z[i] == null) continue;
-      if (Math.abs(z[i]) >= 2) hiVals.push(y);
-      if (Math.abs(z[i]) < 0.5) loVals.push(y);
+      if (hiPred(z[i])) hiVals.push(y);
+      if (loPred(z[i])) loVals.push(y);
     }
     const diff = hiVals.length && loVals.length ? round(mean(hiVals) - mean(loVals), digits) : null;
+    if (!hiVals.length || !loVals.length) return { diff, ciLow: null, ciHigh: null, nExtreme: hiVals.length, nCalm: loVals.length };
     const rnd = lcgDev(20261216);
     const boots = [];
     for (let b = 0; b < B; b++) {
@@ -829,25 +806,31 @@ function buildAnalytics(daily, pos) {
         for (let i = start; i < end; i++) {
           const y = val(i);
           if (y == null || z[i] == null) continue;
-          if (Math.abs(z[i]) >= 2) { sh += y; nh++; }
-          if (Math.abs(z[i]) < 0.5) { sl += y; nl++; }
+          if (hiPred(z[i])) { sh += y; nh++; }
+          if (loPred(z[i])) { sl += y; nl++; }
         }
       }
       if (nh > 0 && nl > 0) boots.push(sh / nh - sl / nl);
     }
     boots.sort((a, b) => a - b);
     const q = (p) => boots[Math.min(boots.length - 1, Math.max(0, Math.floor((boots.length - 1) * p)))];
-    return { diff, ciLow: round(q(0.025), digits), ciHigh: round(q(0.975), digits), nExtreme: hiVals.length, nCalm: loVals.length };
+    return {
+      diff,
+      ciLow: boots.length ? round(q(0.025), digits) : null,
+      ciHigh: boots.length ? round(q(0.975), digits) : null,
+      nExtreme: hiVals.length,
+      nCalm: loVals.length,
+    };
   };
-  const offsetCheckDev = (z) => {
+  const offsetCheckDev = (z, hiPred, loPred) => {
     let usable = 0, absHigher = 0, erHigher = 0;
     for (let off = 0; off < 20; off++) {
       const hi = [], lo = [];
       for (let i = off; i < m; i += 20) {
         const rec = fwdByH[20][i];
         if (!rec || z[i] == null) continue;
-        if (Math.abs(z[i]) >= 2) hi.push(rec);
-        if (Math.abs(z[i]) < 0.5) lo.push(rec);
+        if (hiPred(z[i])) hi.push(rec);
+        if (loPred(z[i])) lo.push(rec);
       }
       if (hi.length >= 3 && lo.length >= 3) {
         usable++;
@@ -858,119 +841,106 @@ function buildAnalytics(daily, pos) {
     return { usable, absHigher, erHigher };
   };
 
-  const devNet = {
-    jpm: rows.map((r) => r.jpm_net),
-    gs: rows.map((r) => r.gs_net),
-    comb: rows.map((r) => r.jpm_net + r.gs_net),
+  const devShort = {
+    jpm: rows.map((r) => r.jpm_s),
+    gs: rows.map((r) => r.gs_s),
+    comb: rows.map((r) => (r.jpm_s == null || r.gs_s == null ? null : r.jpm_s + r.gs_s)),
   };
-  const devD20 = {
-    jpm: rows.map((r) => r.jpm_d20),
-    gs: rows.map((r) => r.gs_d20),
-    comb: rows.map((r) => (r.jpm_d20 == null || r.gs_d20 == null ? null : r.jpm_d20 + r.gs_d20)),
-  };
-  const devD5 = {
-    jpm: rows.map((r) => r.jpm_d5),
-    gs: rows.map((r) => r.gs_d5),
-    comb: rows.map((r) => (r.jpm_d5 == null || r.gs_d5 == null ? null : r.jpm_d5 + r.gs_d5)),
-  };
-  const devKindDefs = [
-    { kind: "level", label: "净空水平", src: devNet },
-    { kind: "d20", label: "20日变化", src: devD20 },
-    { kind: "d5", label: "5日变化", src: devD5 },
-    { kind: "resid", label: "同步残差", src: devNet },
-  ];
-  const devMemberNames = { jpm: "摩根大通", gs: "高盛", comb: "摩根+高盛" };
-  const deviationSignals = {};
+  const devMemberNames = { jpm: "摩根大通", gs: "高盛", comb: "两家合计" };
+
+  const devMembers = {};
   const devSeries = { dates };
   for (const member of ["jpm", "gs", "comb"]) {
-    for (const def of devKindDefs) {
-      const key = `${member}_${def.kind}`;
-      const arr = def.src[member];
-      const z = def.kind === "resid" ? residZDev(arr) : rollingZDev(arr);
-      const tiers = devTierDefs.map((td) => ({
-        key: td.key,
-        label: td.label,
-        ...tierStatDev(devIdx(z, (v) => Math.abs(v) >= td.lo && Math.abs(v) < td.hi)),
-      }));
-      const signed = devSignedDefs.map((sd) => {
-        const hs = hStatDev(devIdx(z, sd.test), 20);
-        const ok = devIdx(z, sd.test).filter((i) => fwdByH[20][i] != null);
-        const a = ok.map((i) => fwdByH[20][i].abs);
-        const e = ok.map((i) => fwdByH[20][i].er);
-        return {
-          key: sd.key,
-          label: sd.label,
-          n: hs.n,
-          avgF20: hs.avgF,
-          winRate: hs.winRate,
-          absF20: a.length ? round(mean(a), 2) : null,
-          er20: e.length ? round(mean(e), 3) : null,
-          big2Pct: a.length ? round((a.filter((v) => v >= 2).length / a.length) * 100, 1) : null,
-        };
-      });
-      const horizons = DEV_HORIZONS.map((h) => {
-        const ext = hStatDev(devIdx(z, (v) => Math.abs(v) >= 2), h);
-        const calm = hStatDev(devIdx(z, (v) => Math.abs(v) < 0.5), h);
-        return {
-          h,
-          extreme: ext,
-          calm,
-          diffAbs: ext.absF != null && calm.absF != null ? round(ext.absF - calm.absF, 2) : null,
-          diffEr: ext.er != null && calm.er != null ? round(ext.er - calm.er, 3) : null,
-        };
-      });
-      const pairs = [];
-      for (let i = 0; i < m; i++) if (z[i] != null && fwdByH[20][i] != null) pairs.push(i);
-      const absZ = pairs.map((i) => Math.abs(z[i]));
-      const absF = pairs.map((i) => fwdByH[20][i].abs);
-      const erF = pairs.map((i) => fwdByH[20][i].er);
-      const zz = pairs.map((i) => z[i]);
-      const ff = pairs.map((i) => fwdByH[20][i].f);
-      deviationSignals[key] = {
-        key,
-        member,
-        memberName: devMemberNames[member],
-        kind: def.kind,
-        kindLabel: def.label,
-        label: `${devMemberNames[member]} · ${def.label}`,
-        latestZ: round(z[m - 1], 2),
-        latestDate: dates[m - 1],
-        tiers,
-        signed,
-        horizons,
-        spearman: {
-          absZ_absF: round(spearman(absZ, absF), 3),
-          absZ_er: round(spearman(absZ, erF), 3),
-          z_absF: round(spearman(zz, absF), 3),
-          z_er: round(spearman(zz, erF), 3),
-          z_f20: round(spearman(zz, ff), 3),
-        },
-        bootstrap: {
-          abs: bootDiffDev(z, "abs", 2),
-          er: bootDiffDev(z, "er", 3),
-        },
-        offsets: offsetCheckDev(z),
-        episodes: {
-          high15: devEpisodes(z, 1.5),
-          extreme2: devEpisodes(z, 2),
-        },
-      };
-      devSeries[key] = z.map((v) => round(v, 2));
-    }
+    const arr = devShort[member];
+    const b = shortBand(arr, BAND_WIN_MAIN);
+    const z = b.z;
+    const latestZ = z[m - 1];
+    const zone = latestZ == null ? "inside" : latestZ >= BAND_K ? "above" : latestZ <= -BAND_K ? "below" : "inside";
+    const zones = {
+      above: { key: "above", label: "上轨外 z≥+2（空仓拥挤）", ...tierStatDev(devIdx(z, predAbove)) },
+      inside: { key: "inside", label: "轨内 −2<z<+2（常态区）", ...tierStatDev(devIdx(z, predInside)) },
+      below: { key: "below", label: "下轨外 z≤−2（空仓极低）", ...tierStatDev(devIdx(z, predBelow)) },
+    };
+    const tiers = devTierDefs.map((td) => ({
+      key: td.key,
+      label: td.label,
+      ...tierStatDev(devIdx(z, (v) => Math.abs(v) >= td.lo && Math.abs(v) < td.hi)),
+    }));
+    const horizons = DEV_HORIZONS.map((h) => ({
+      h,
+      above: hStatDev(devIdx(z, predAbove), h),
+      below: hStatDev(devIdx(z, predBelow), h),
+      calm: hStatDev(devIdx(z, predCalm), h),
+    }));
+    const bootstrap = {
+      ext: { abs: bootDiffDev(z, "abs", 2, predExt, predCalm), er: bootDiffDev(z, "er", 3, predExt, predCalm) },
+      above: { abs: bootDiffDev(z, "abs", 2, predAbove, predCalm), er: bootDiffDev(z, "er", 3, predAbove, predCalm) },
+      below: { abs: bootDiffDev(z, "abs", 2, predBelow, predCalm), er: bootDiffDev(z, "er", 3, predBelow, predCalm) },
+    };
+    devMembers[member] = {
+      key: member,
+      name: devMemberNames[member],
+      latest: {
+        date: dates[m - 1],
+        short: round(arr[m - 1], 0),
+        mid: round(b.mid[m - 1], 0),
+        upper: round(b.upper[m - 1], 0),
+        lower: round(b.lower[m - 1], 0),
+        z: round(latestZ, 2),
+        zone,
+      },
+      tiers,
+      zones,
+      horizons,
+      bootstrap,
+      offsets: {
+        ext: offsetCheckDev(z, predExt, predCalm),
+        above: offsetCheckDev(z, predAbove, predCalm),
+        below: offsetCheckDev(z, predBelow, predCalm),
+      },
+      episodes: {
+        above2: devEpisodes(z, predAbove),
+        below2: devEpisodes(z, predBelow),
+        extreme2: devEpisodes(z, predExt),
+      },
+    };
+    devSeries[`${member}_short`] = arr.map((v) => (v == null ? null : round(v, 0)));
+    devSeries[`${member}_mid`] = b.mid.map((v) => (v == null ? null : round(v, 0)));
+    devSeries[`${member}_upper`] = b.upper.map((v) => (v == null ? null : round(v, 0)));
+    devSeries[`${member}_lower`] = b.lower.map((v) => (v == null ? null : round(v, 0)));
+    devSeries[`${member}_z`] = b.z.map((v) => round(v, 2));
   }
   devSeries.fwdAbs20 = fwdByH[20].map((x) => (x ? round(x.abs, 2) : null));
   devSeries.er20 = fwdByH[20].map((x) => (x ? round(x.er, 3) : null));
+
+  const robustness = BAND_WINDOWS.map((win) => {
+    const row = { window: win };
+    for (const member of ["jpm", "gs", "comb"]) {
+      const b = shortBand(devShort[member], win);
+      const z = b.z;
+      row[member] = {
+        above: tierStatDev(devIdx(z, predAbove)),
+        below: tierStatDev(devIdx(z, predBelow)),
+        calm: tierStatDev(devIdx(z, predCalm)),
+      };
+    }
+    return row;
+  });
+
   const deviation = {
-    window: 250,
-    minPeriods: 60,
+    subject: "short_position",
+    unit: "手",
+    k: BAND_K,
+    window: BAND_WIN_MAIN,
+    windows: BAND_WINDOWS,
     horizon: 20,
     horizons: DEV_HORIZONS,
     blockLen: 20,
     bootstrapB: 2000,
     baseline: tierStatDev([...Array(m).keys()].map((i) => i)),
-    signals: deviationSignals,
+    members: devMembers,
+    robustness,
     series: devSeries,
-    latest: Object.fromEntries(Object.entries(deviationSignals).map(([k, s]) => [k, s.latestZ])),
   };
 
   /* ---- 净空水位与未来 20 日 ---- */

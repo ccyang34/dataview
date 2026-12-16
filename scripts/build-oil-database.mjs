@@ -646,92 +646,118 @@ if (PALM_SEAT) {
       { metric: "01/05/09 持仓覆盖率", value: `${PS.sample.oiCoverageLatestPct}%`, note: `最新交易日；样本均值 ${PS.sample.oiCoverageAvgPct}%` },
       ...(PS.deviation ? (() => {
         const dv = PS.deviation;
-        const lv = dv.signals.comb_level, d20 = dv.signals.comb_d20, d5 = dv.signals.comb_d5;
+        const { jpm, gs, comb } = dv.members;
         return [
-          { metric: "净空水平 z 分数（摩根 / 高盛 / 合计）", value: `${dv.latest.jpm_level} / ${dv.latest.gs_level} / ${dv.latest.comb_level}`, note: `250日滚动标准化 · ${dv.signals.jpm_level.latestDate}；|z|≥2 为极端` },
+          { metric: "空仓数量偏离度 z（摩根 / 高盛 / 合计）", value: `${jpm.latest.z} / ${gs.latest.z} / ${comb.latest.z}`, note: `${dv.window}日均值±${dv.k}σ 轨道 · ${jpm.latest.date}；z≥+2 上轨外（空仓拥挤）· z≤−2 下轨外（空仓极低）` },
+          { metric: "轨道读数（摩根 空仓 / 中轨 / 上轨 / 下轨，手）", value: `${jpm.latest.short} / ${jpm.latest.mid} / ${jpm.latest.upper} / ${jpm.latest.lower}`, note: `摩根大通；当前 zone=${jpm.latest.zone}` },
+          { metric: "轨道读数（高盛 空仓 / 中轨 / 上轨 / 下轨，手）", value: `${gs.latest.short} / ${gs.latest.mid} / ${gs.latest.upper} / ${gs.latest.lower}`, note: `高盛；当前 zone=${gs.latest.zone}` },
           { metric: "偏离度基线（全样本 / 未来20日）", value: `|f20| ${dv.baseline.absF20}% · ER ${dv.baseline.er20} · 胜率 ${dv.baseline.winRate}%`, note: `样本 ${dv.baseline.n} 天；ER = 未来20日趋势效率` },
-          { metric: "极端水平偏离 |z|≥2 之后（合计）", value: `|f20| ${lv.tiers[4]?.absF20}% · ER ${lv.tiers[4]?.er20}`, note: `常态 |z|<0.5：|f20| ${lv.tiers[0]?.absF20}% · ER ${lv.tiers[0]?.er20}；差 ${lv.bootstrap.abs.diff}% / ${lv.bootstrap.er.diff}` },
-          { metric: "极端20日变化偏离 |z|≥2 之后（合计）", value: `|f20| ${d20.tiers[4]?.absF20}% · ER ${d20.tiers[4]?.er20}`, note: `常态 ${d20.tiers[0]?.absF20}% · ER ${d20.tiers[0]?.er20}；差 ${d20.bootstrap.abs.diff}% / ${d20.bootstrap.er.diff}，CI [${d20.bootstrap.abs.ciLow}, ${d20.bootstrap.abs.ciHigh}]` },
-          { metric: "极端5日变化偏离 |z|≥2 之后（合计）", value: `|f20| ${d5.tiers[4]?.absF20}% · 平均 ${d5.tiers[4]?.avgF20}% · 胜率 ${d5.tiers[4]?.winRate}%`, note: `常态 ${d5.tiers[0]?.absF20}% · 平均 ${d5.tiers[0]?.avgF20}% · 胜率 ${d5.tiers[0]?.winRate}%；差 ${d5.bootstrap.abs.diff}% CI [${d5.bootstrap.abs.ciLow}, ${d5.bootstrap.abs.ciHigh}]` },
+          { metric: "上轨外 z≥+2 之后（合计空仓）", value: `|f20| ${comb.zones.above.absF20}% · ER ${comb.zones.above.er20} · 平均 ${comb.zones.above.avgF20}%`, note: `常态 |z|<0.5：|f20| ${comb.tiers[0].absF20}% · ER ${comb.tiers[0].er20}；Δ|f20| ${comb.bootstrap.above.abs.diff} CI [${comb.bootstrap.above.abs.ciLow}, ${comb.bootstrap.above.abs.ciHigh}] · ΔER ${comb.bootstrap.above.er.diff}` },
+          { metric: "下轨外 z≤−2 之后（合计空仓）", value: `平均 ${comb.zones.below.avgF20}% · 胜率 ${comb.zones.below.winRate}% · |f20| ${comb.zones.below.absF20}% · ER ${comb.zones.below.er20}`, note: `n=${comb.zones.below.n}；空仓极低后偏反弹修复，ER 不高于基线 ${dv.baseline.er20}` },
+          { metric: "极端偏离 |z|≥2 vs 常态 |z|<0.5（摩根）", value: `Δ|f20| ${jpm.bootstrap.ext.abs.diff}% · ΔER ${jpm.bootstrap.ext.er.diff}`, note: `Δ|f20| CI [${jpm.bootstrap.ext.abs.ciLow}, ${jpm.bootstrap.ext.abs.ciHigh}] · ΔER CI [${jpm.bootstrap.ext.er.ciLow}, ${jpm.bootstrap.ext.er.ciHigh}]` },
         ];
       })() : []),
     ]
   );
 
-  // ---- 偏离度（z-score）与未来趋势 ----
+  // ---- 空仓数量偏离度（均值 ± 2σ 轨道）与未来趋势 ----
   if (PS.deviation) {
     const dv = PS.deviation;
-    const devTierRows = [];
-    const devSignedRows = [];
-    const devTestRows = [];
-    for (const s of Object.values(dv.signals)) {
-      for (const t of s.tiers) {
-        devTierRows.push({
-          signal: s.key, member: s.memberName, kind: s.kind, tier: t.key, tier_label: t.label, n: t.n,
+    const bandTierRows = [];
+    const bandZoneRows = [];
+    const bandTestRows = [];
+    for (const m of Object.values(dv.members)) {
+      for (const t of m.tiers) {
+        bandTierRows.push({
+          member: m.key, member_name: m.name, tier: t.key, tier_label: t.label, n: t.n,
           avg_f20_pct: num(t.avgF20), abs_f20_pct: num(t.absF20), med_abs_f20_pct: num(t.medAbsF20),
-          er20: num(t.er20), norm_abs20: num(t.normAbs20), big2_pct: num(t.big2Pct), win_rate: num(t.winRate),
+          er20: num(t.er20), win_rate: num(t.winRate),
         });
       }
-      for (const b of s.signed) {
-        devSignedRows.push({
-          signal: s.key, member: s.memberName, kind: s.kind, bucket: b.key, bucket_label: b.label, n: b.n,
-          avg_f20_pct: num(b.avgF20), abs_f20_pct: num(b.absF20), er20: num(b.er20), big2_pct: num(b.big2Pct), win_rate: num(b.winRate),
+      for (const z of Object.values(m.zones)) {
+        bandZoneRows.push({
+          member: m.key, member_name: m.name, zone: z.key, zone_label: z.label, n: z.n,
+          avg_f20_pct: num(z.avgF20), abs_f20_pct: num(z.absF20), med_abs_f20_pct: num(z.medAbsF20),
+          er20: num(z.er20), win_rate: num(z.winRate),
         });
       }
-      for (const [metric, key] of [["未来20日绝对涨跌 |f20|", "abs"], ["未来20日趋势效率 ER", "er"]]) {
-        const bs = s.bootstrap[key], off = s.offsets;
-        devTestRows.push({
-          signal: s.key, member: s.memberName, kind: s.kind, metric,
-          diff: num(bs.diff), ci_low: num(bs.ciLow), ci_high: num(bs.ciHigh),
-          n_extreme: bs.nExtreme, n_calm: bs.nCalm,
-          offsets_usable: off.usable, offsets_higher: key === "abs" ? off.absHigher : off.erHigher,
-          episodes_15: s.episodes.high15.episodes, episodes_2: s.episodes.extreme2.episodes,
+      for (const [compare, label] of [["ext", "|z|≥2 vs |z|<0.5"], ["above", "z≥+2 上轨外 vs |z|<0.5"], ["below", "z≤−2 下轨外 vs |z|<0.5"]]) {
+        const bs = m.bootstrap[compare];
+        const off = m.offsets[compare];
+        const ep = compare === "ext" ? m.episodes.extreme2 : compare === "above" ? m.episodes.above2 : m.episodes.below2;
+        for (const [metricKey, metricLabel] of [["abs", "未来20日绝对涨跌 |f20|"], ["er", "未来20日趋势效率 ER"]]) {
+          bandTestRows.push({
+            member: m.key, member_name: m.name, compare, compare_label: label, metric: metricLabel,
+            diff: num(bs[metricKey].diff), ci_low: num(bs[metricKey].ciLow), ci_high: num(bs[metricKey].ciHigh),
+            n_extreme: bs[metricKey].nExtreme, n_calm: bs[metricKey].nCalm,
+            offsets_usable: off.usable, offsets_higher: metricKey === "abs" ? off.absHigher : off.erHigher,
+            episodes: ep.episodes, episode_days: ep.days,
+          });
+        }
+      }
+    }
+    table(
+      "palm_seat_short_band",
+      "棕榈油外资席位空仓数量轨道偏离度分档（20日均值±2σ，|z|<0.5 / 0.5-1 / 1-1.5 / 1.5-2 / ≥2）之下未来20日平均/中位绝对涨跌、趋势效率ER与胜率",
+      [["member", "TEXT"], ["member_name", "TEXT"], ["tier", "TEXT"], ["tier_label", "TEXT"], ["n", "INTEGER"],
+       ["avg_f20_pct", "REAL"], ["abs_f20_pct", "REAL"], ["med_abs_f20_pct", "REAL"], ["er20", "REAL"], ["win_rate", "REAL"]],
+      bandTierRows
+    );
+    table(
+      "palm_seat_short_band_zones",
+      "棕榈油外资席位空仓数量轨道分区：上轨外 z≥+2（空仓拥挤）/ 轨内 −2<z<+2 / 下轨外 z≤−2（空仓极低）之下未来20日平均涨跌、绝对涨跌、趋势效率ER与胜率",
+      [["member", "TEXT"], ["member_name", "TEXT"], ["zone", "TEXT"], ["zone_label", "TEXT"], ["n", "INTEGER"],
+       ["avg_f20_pct", "REAL"], ["abs_f20_pct", "REAL"], ["med_abs_f20_pct", "REAL"], ["er20", "REAL"], ["win_rate", "REAL"]],
+      bandZoneRows
+    );
+    table(
+      "palm_seat_short_band_tests",
+      "棕榈油外资席位空仓数量轨道偏离度稳健性：极端/上轨外/下轨外 vs 常态|z|<0.5 的未来20日绝对涨跌/趋势效率差，20日块自助法（2000次）95%置信区间与20个步长子样本胜出数",
+      [["member", "TEXT"], ["member_name", "TEXT"], ["compare", "TEXT"], ["compare_label", "TEXT"], ["metric", "TEXT"],
+       ["diff", "REAL"], ["ci_low", "REAL"], ["ci_high", "REAL"], ["n_extreme", "INTEGER"], ["n_calm", "INTEGER"],
+       ["offsets_usable", "INTEGER"], ["offsets_higher", "INTEGER"], ["episodes", "INTEGER"], ["episode_days", "INTEGER"]],
+      bandTestRows
+    );
+    const bandDailyRows = dv.series.dates.map((d, i) => ({
+      trade_date: d,
+      jpm_short: num(dv.series.jpm_short[i]), jpm_mid: num(dv.series.jpm_mid[i]), jpm_upper: num(dv.series.jpm_upper[i]), jpm_lower: num(dv.series.jpm_lower[i]), jpm_z: num(dv.series.jpm_z[i]),
+      gs_short: num(dv.series.gs_short[i]), gs_mid: num(dv.series.gs_mid[i]), gs_upper: num(dv.series.gs_upper[i]), gs_lower: num(dv.series.gs_lower[i]), gs_z: num(dv.series.gs_z[i]),
+      comb_short: num(dv.series.comb_short[i]), comb_mid: num(dv.series.comb_mid[i]), comb_upper: num(dv.series.comb_upper[i]), comb_lower: num(dv.series.comb_lower[i]), comb_z: num(dv.series.comb_z[i]),
+      fwd_abs20_pct: num(dv.series.fwdAbs20[i]), fwd_er20: num(dv.series.er20[i]),
+    }));
+    table(
+      "palm_seat_short_band_daily",
+      "棕榈油外资席位逐日空仓数量、20日均值中轨、±2σ上下轨、偏离度z 与未来20日绝对涨跌、趋势效率ER",
+      [["trade_date", "TEXT"],
+       ["jpm_short", "REAL"], ["jpm_mid", "REAL"], ["jpm_upper", "REAL"], ["jpm_lower", "REAL"], ["jpm_z", "REAL"],
+       ["gs_short", "REAL"], ["gs_mid", "REAL"], ["gs_upper", "REAL"], ["gs_lower", "REAL"], ["gs_z", "REAL"],
+       ["comb_short", "REAL"], ["comb_mid", "REAL"], ["comb_upper", "REAL"], ["comb_lower", "REAL"], ["comb_z", "REAL"],
+       ["fwd_abs20_pct", "REAL"], ["fwd_er20", "REAL"]],
+      bandDailyRows
+    );
+    const bandWindowRows = [];
+    for (const r of dv.robustness) {
+      for (const k of ["jpm", "gs", "comb"]) {
+        const x = r[k];
+        bandWindowRows.push({
+          window: r.window, member: k, member_name: dv.members[k].name,
+          above_n: x.above.n, above_abs_f20_pct: num(x.above.absF20), above_er20: num(x.above.er20), above_avg_f20_pct: num(x.above.avgF20), above_win_rate: num(x.above.winRate),
+          below_n: x.below.n, below_abs_f20_pct: num(x.below.absF20), below_er20: num(x.below.er20), below_avg_f20_pct: num(x.below.avgF20), below_win_rate: num(x.below.winRate),
+          calm_n: x.calm.n, calm_abs_f20_pct: num(x.calm.absF20), calm_er20: num(x.calm.er20), calm_avg_f20_pct: num(x.calm.avgF20), calm_win_rate: num(x.calm.winRate),
         });
       }
     }
     table(
-      "palm_seat_deviation",
-      "棕榈油外资席位偏离度（250日滚动z分数）分档：|z|<0.5 / 0.5-1 / 1-1.5 / 1.5-2 / ≥2 之下未来20日平均/中位绝对涨跌、趋势效率ER、大波动占比与胜率；信号含水平、20日变化、5日变化、价格回归同步残差",
-      [["signal", "TEXT"], ["member", "TEXT"], ["kind", "TEXT"], ["tier", "TEXT"], ["tier_label", "TEXT"], ["n", "INTEGER"],
-       ["avg_f20_pct", "REAL"], ["abs_f20_pct", "REAL"], ["med_abs_f20_pct", "REAL"], ["er20", "REAL"], ["norm_abs20", "REAL"],
-       ["big2_pct", "REAL"], ["win_rate", "REAL"]],
-      devTierRows
-    );
-    table(
-      "palm_seat_deviation_signed",
-      "棕榈油外资席位偏离度符号分档（z≤−2 / −2~−1 / −1~+1 / 1~2 / ≥+2）：未来20日平均涨跌、胜率、绝对涨跌与趋势效率ER（判断方向含义）",
-      [["signal", "TEXT"], ["member", "TEXT"], ["kind", "TEXT"], ["bucket", "TEXT"], ["bucket_label", "TEXT"], ["n", "INTEGER"],
-       ["avg_f20_pct", "REAL"], ["abs_f20_pct", "REAL"], ["er20", "REAL"], ["big2_pct", "REAL"], ["win_rate", "REAL"]],
-      devSignedRows
-    );
-    table(
-      "palm_seat_deviation_tests",
-      "棕榈油外资席位偏离度稳健性检验：极端|z|≥2 vs 常态|z|<0.5 的未来20日绝对涨跌/趋势效率差，20日块自助法（2000次）95%置信区间与20个步长子样本胜出数",
-      [["signal", "TEXT"], ["member", "TEXT"], ["kind", "TEXT"], ["metric", "TEXT"], ["diff", "REAL"], ["ci_low", "REAL"], ["ci_high", "REAL"],
-       ["n_extreme", "INTEGER"], ["n_calm", "INTEGER"], ["offsets_usable", "INTEGER"], ["offsets_higher", "INTEGER"],
-       ["episodes_15", "INTEGER"], ["episodes_2", "INTEGER"]],
-      devTestRows
-    );
-    const devDailyRows = dv.series.dates.map((d, i) => ({
-      trade_date: d,
-      jpm_level_z: num(dv.series.jpm_level[i]), gs_level_z: num(dv.series.gs_level[i]), comb_level_z: num(dv.series.comb_level[i]),
-      jpm_d20_z: num(dv.series.jpm_d20[i]), gs_d20_z: num(dv.series.gs_d20[i]), comb_d20_z: num(dv.series.comb_d20[i]),
-      jpm_d5_z: num(dv.series.jpm_d5[i]), gs_d5_z: num(dv.series.gs_d5[i]), comb_d5_z: num(dv.series.comb_d5[i]),
-      jpm_resid_z: num(dv.series.jpm_resid[i]), gs_resid_z: num(dv.series.gs_resid[i]), comb_resid_z: num(dv.series.comb_resid[i]),
-      fwd_abs20_pct: num(dv.series.fwdAbs20[i]), fwd_er20: num(dv.series.er20[i]),
-    }));
-    table(
-      "palm_seat_deviation_daily",
-      "棕榈油外资席位逐日偏离度 z 分数（水平/20日变化/5日变化/价格回归残差）与未来20日绝对涨跌、趋势效率ER",
-      [["trade_date", "TEXT"],
-       ["jpm_level_z", "REAL"], ["gs_level_z", "REAL"], ["comb_level_z", "REAL"],
-       ["jpm_d20_z", "REAL"], ["gs_d20_z", "REAL"], ["comb_d20_z", "REAL"],
-       ["jpm_d5_z", "REAL"], ["gs_d5_z", "REAL"], ["comb_d5_z", "REAL"],
-       ["jpm_resid_z", "REAL"], ["gs_resid_z", "REAL"], ["comb_resid_z", "REAL"],
-       ["fwd_abs20_pct", "REAL"], ["fwd_er20", "REAL"]],
-      devDailyRows
+      "palm_seat_short_band_windows",
+      "棕榈油外资席位空仓数量轨道偏离度多窗口稳健性（20/60/120/250日均值±2σ）：上轨外、下轨外、常态|z|<0.5 之下未来20日绝对涨跌、平均涨跌、趋势效率ER与胜率",
+      [["window", "INTEGER"], ["member", "TEXT"], ["member_name", "TEXT"],
+       ["above_n", "INTEGER"], ["above_abs_f20_pct", "REAL"], ["above_er20", "REAL"], ["above_avg_f20_pct", "REAL"], ["above_win_rate", "REAL"],
+       ["below_n", "INTEGER"], ["below_abs_f20_pct", "REAL"], ["below_er20", "REAL"], ["below_avg_f20_pct", "REAL"], ["below_win_rate", "REAL"],
+       ["calm_n", "INTEGER"], ["calm_abs_f20_pct", "REAL"], ["calm_er20", "REAL"], ["calm_avg_f20_pct", "REAL"], ["calm_win_rate", "REAL"]],
+      bandWindowRows
     );
   }
+
 }
 
 // ========== 导出 ==========

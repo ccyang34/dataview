@@ -2,7 +2,7 @@
   "database": "oil-research.sqlite",
   "title": "油脂研究数据库",
   "description": "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，中粮期货席位与棕榈油外资席位（摩根大通 / 高盛）持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
-  "generated_at": "2026-12-16T15:48:44.772Z",
+  "generated_at": "2026-12-16T16:14:10.349Z",
   "sources": [
     {
       "name": "豆油主力分析",
@@ -37,7 +37,7 @@
     {
       "name": "棕榈油外资席位研究",
       "file": "palm-foreign-seat-research.json",
-      "updated_at": "2026-12-16T15:48:44.716Z",
+      "updated_at": "2026-12-16T16:11:57.055Z",
       "source": "大商所前20名会员持仓（新浪财经同步）+ 新浪期货日线"
     }
   ],
@@ -783,15 +783,14 @@
         "value:TEXT",
         "note:TEXT"
       ],
-      "rows": 15
+      "rows": 17
     },
     {
-      "name": "palm_seat_deviation",
-      "comment": "棕榈油外资席位偏离度（250日滚动z分数）分档：|z|<0.5 / 0.5-1 / 1-1.5 / 1.5-2 / ≥2 之下未来20日平均/中位绝对涨跌、趋势效率ER、大波动占比与胜率；信号含水平、20日变化、5日变化、价格回归同步残差",
+      "name": "palm_seat_short_band",
+      "comment": "棕榈油外资席位空仓数量轨道偏离度分档（20日均值±2σ，|z|<0.5 / 0.5-1 / 1-1.5 / 1.5-2 / ≥2）之下未来20日平均/中位绝对涨跌、趋势效率ER与胜率",
       "columns": [
-        "signal:TEXT",
         "member:TEXT",
-        "kind:TEXT",
+        "member_name:TEXT",
         "tier:TEXT",
         "tier_label:TEXT",
         "n:INTEGER",
@@ -799,37 +798,35 @@
         "abs_f20_pct:REAL",
         "med_abs_f20_pct:REAL",
         "er20:REAL",
-        "norm_abs20:REAL",
-        "big2_pct:REAL",
         "win_rate:REAL"
       ],
-      "rows": 60
+      "rows": 15
     },
     {
-      "name": "palm_seat_deviation_signed",
-      "comment": "棕榈油外资席位偏离度符号分档（z≤−2 / −2~−1 / −1~+1 / 1~2 / ≥+2）：未来20日平均涨跌、胜率、绝对涨跌与趋势效率ER（判断方向含义）",
+      "name": "palm_seat_short_band_zones",
+      "comment": "棕榈油外资席位空仓数量轨道分区：上轨外 z≥+2（空仓拥挤）/ 轨内 −2<z<+2 / 下轨外 z≤−2（空仓极低）之下未来20日平均涨跌、绝对涨跌、趋势效率ER与胜率",
       "columns": [
-        "signal:TEXT",
         "member:TEXT",
-        "kind:TEXT",
-        "bucket:TEXT",
-        "bucket_label:TEXT",
+        "member_name:TEXT",
+        "zone:TEXT",
+        "zone_label:TEXT",
         "n:INTEGER",
         "avg_f20_pct:REAL",
         "abs_f20_pct:REAL",
+        "med_abs_f20_pct:REAL",
         "er20:REAL",
-        "big2_pct:REAL",
         "win_rate:REAL"
       ],
-      "rows": 60
+      "rows": 9
     },
     {
-      "name": "palm_seat_deviation_tests",
-      "comment": "棕榈油外资席位偏离度稳健性检验：极端|z|≥2 vs 常态|z|<0.5 的未来20日绝对涨跌/趋势效率差，20日块自助法（2000次）95%置信区间与20个步长子样本胜出数",
+      "name": "palm_seat_short_band_tests",
+      "comment": "棕榈油外资席位空仓数量轨道偏离度稳健性：极端/上轨外/下轨外 vs 常态|z|<0.5 的未来20日绝对涨跌/趋势效率差，20日块自助法（2000次）95%置信区间与20个步长子样本胜出数",
       "columns": [
-        "signal:TEXT",
         "member:TEXT",
-        "kind:TEXT",
+        "member_name:TEXT",
+        "compare:TEXT",
+        "compare_label:TEXT",
         "metric:TEXT",
         "diff:REAL",
         "ci_low:REAL",
@@ -838,32 +835,60 @@
         "n_calm:INTEGER",
         "offsets_usable:INTEGER",
         "offsets_higher:INTEGER",
-        "episodes_15:INTEGER",
-        "episodes_2:INTEGER"
+        "episodes:INTEGER",
+        "episode_days:INTEGER"
       ],
-      "rows": 24
+      "rows": 18
     },
     {
-      "name": "palm_seat_deviation_daily",
-      "comment": "棕榈油外资席位逐日偏离度 z 分数（水平/20日变化/5日变化/价格回归残差）与未来20日绝对涨跌、趋势效率ER",
+      "name": "palm_seat_short_band_daily",
+      "comment": "棕榈油外资席位逐日空仓数量、20日均值中轨、±2σ上下轨、偏离度z 与未来20日绝对涨跌、趋势效率ER",
       "columns": [
         "trade_date:TEXT",
-        "jpm_level_z:REAL",
-        "gs_level_z:REAL",
-        "comb_level_z:REAL",
-        "jpm_d20_z:REAL",
-        "gs_d20_z:REAL",
-        "comb_d20_z:REAL",
-        "jpm_d5_z:REAL",
-        "gs_d5_z:REAL",
-        "comb_d5_z:REAL",
-        "jpm_resid_z:REAL",
-        "gs_resid_z:REAL",
-        "comb_resid_z:REAL",
+        "jpm_short:REAL",
+        "jpm_mid:REAL",
+        "jpm_upper:REAL",
+        "jpm_lower:REAL",
+        "jpm_z:REAL",
+        "gs_short:REAL",
+        "gs_mid:REAL",
+        "gs_upper:REAL",
+        "gs_lower:REAL",
+        "gs_z:REAL",
+        "comb_short:REAL",
+        "comb_mid:REAL",
+        "comb_upper:REAL",
+        "comb_lower:REAL",
+        "comb_z:REAL",
         "fwd_abs20_pct:REAL",
         "fwd_er20:REAL"
       ],
       "rows": 1138
+    },
+    {
+      "name": "palm_seat_short_band_windows",
+      "comment": "棕榈油外资席位空仓数量轨道偏离度多窗口稳健性（20/60/120/250日均值±2σ）：上轨外、下轨外、常态|z|<0.5 之下未来20日绝对涨跌、平均涨跌、趋势效率ER与胜率",
+      "columns": [
+        "window:INTEGER",
+        "member:TEXT",
+        "member_name:TEXT",
+        "above_n:INTEGER",
+        "above_abs_f20_pct:REAL",
+        "above_er20:REAL",
+        "above_avg_f20_pct:REAL",
+        "above_win_rate:REAL",
+        "below_n:INTEGER",
+        "below_abs_f20_pct:REAL",
+        "below_er20:REAL",
+        "below_avg_f20_pct:REAL",
+        "below_win_rate:REAL",
+        "calm_n:INTEGER",
+        "calm_abs_f20_pct:REAL",
+        "calm_er20:REAL",
+        "calm_avg_f20_pct:REAL",
+        "calm_win_rate:REAL"
+      ],
+      "rows": 12
     }
   ]
 }
