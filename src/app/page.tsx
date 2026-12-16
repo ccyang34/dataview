@@ -441,11 +441,12 @@ export default function Home() {
             sub={
               marginLatest ? (
                 <>
-                  盘面榨利{" "}
+                  数据日 {marginLatest.date} · 盘面榨利{" "}
                   <span className={marginLatest.futuresMargin >= 0 ? UP_TEXT : DOWN_TEXT}>
                     {marginLatest.futuresMargin.toFixed(1)} 元/吨
                   </span>
-                  <span className="ml-2">豆油 {marginLatest.soybeanOilPrice} · 豆粕 {marginLatest.soybeanMealPrice}</span>
+                  <br />
+                  豆油 {marginLatest.soybeanOilPrice} · 豆粕 {marginLatest.soybeanMealPrice} · 大豆 {marginLatest.soybeanNo2Price}
                 </>
               ) : (
                 "加载中..."
@@ -512,7 +513,7 @@ export default function Home() {
 
         {/* 图表区 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <ChartPanel title="榨利走势" note={`近 ${margin?.length ?? 0} 个交易日`}>
+          <ChartPanel title="榨利走势" note={marginLatest ? `近 ${margin?.length ?? 0} 个交易日 · 截至 ${marginLatest.date}` : "加载中"}>
             {margin?.length ? (
               <MarginTrendChart data={margin} />
             ) : (
