@@ -288,6 +288,7 @@ export default function Home() {
   const [seatP, setSeatP] = useState<SeatRow[] | null>(null);
   const [seatResearch, setSeatResearch] = useState<SeatResearchLite | null>(null);
   const [palmResearch, setPalmResearch] = useState<PalmResearchLite | null>(null);
+  const [soyResearch, setSoyResearch] = useState<PalmResearchLite | null>(null);
   const [extra, setExtra] = useState<ExtraResp | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshedAt, setRefreshedAt] = useState<string>("");
@@ -300,13 +301,14 @@ export default function Home() {
         .then((r) => r.json())
         .catch(() => null);
 
-    const [d, m, sy, sp, sr, pr, ex] = await Promise.all([
+    const [d, m, sy, sp, sr, pr, syr, ex] = await Promise.all([
       safeJson("/api/futures-dashboard"),
       safeJson("/api/crush-margin?recent=120"),
       safeJson("/api/position?type=Y"),
       safeJson("/api/position?type=P"),
       safeJson("/api/dce-seat-research?lite=1"),
       safeJson("/api/palm-foreign-seat-research?lite=1"),
+      safeJson("/api/soybean-oil-foreign-seat-research?lite=1"),
       safeJson("/api/oil-market-extra"),
     ]);
 
@@ -332,6 +334,9 @@ export default function Home() {
     }
     if (pr?.success && pr.data) {
       setPalmResearch(pr.data);
+    }
+    if (syr?.success && syr.data) {
+      setSoyResearch(syr.data);
     }
     if (ex?.success) {
       setExtra(ex);
@@ -464,8 +469,20 @@ export default function Home() {
           : null,
         updated: palmResearch?.fetch_date ?? null,
       },
+      {
+        href: "/analysis/soybean-oil-foreign-seat",
+        icon: Building2,
+        iconCls: "text-amber-700",
+        tag: "外资席位",
+        title: "豆油外资席位研究",
+        desc: "摩根大通、高盛（原乾坤期货）五年逐日持仓与价格关系：同期相关强、未来 20 日无预测力，五分组、净空偏离度轨道、水位与五个水分。",
+        highlight: soyResearch?.highlight
+          ? `摩根净空 ${soyResearch.highlight.jpmNetShortWan} 万手 · 高盛 ${soyResearch.highlight.gsNetShortWan} 万手 · 合计占前20空单 ${soyResearch.highlight.combinedShareShortPct}%`
+          : null,
+        updated: soyResearch?.fetch_date ?? null,
+      },
     ];
-  }, [dash, marginLatest, y5, p5, seatResearch, palmResearch]);
+  }, [dash, marginLatest, y5, p5, seatResearch, palmResearch, soyResearch]);
 
   return (
     <div className="min-h-screen bg-[var(--background)]">

@@ -91,6 +91,7 @@ export default function ReportsCenterPage() {
   const [marginLatest, setMarginLatest] = useState<MarginLite | null>(null);
   const [seat, setSeat] = useState<SeatLite | null>(null);
   const [palm, setPalm] = useState<PalmLite | null>(null);
+  const [soy, setSoy] = useState<PalmLite | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshedAt, setRefreshedAt] = useState("");
 
@@ -100,16 +101,18 @@ export default function ReportsCenterPage() {
       fetch(url, { cache: "no-store" })
         .then((r) => r.json())
         .catch(() => null);
-    const [d, m, sr, pr] = await Promise.all([
+    const [d, m, sr, pr, syr] = await Promise.all([
       safeJson("/api/futures-dashboard"),
       safeJson("/api/crush-margin?recent=5"),
       safeJson("/api/dce-seat-research?lite=1"),
       safeJson("/api/palm-foreign-seat-research?lite=1"),
+      safeJson("/api/soybean-oil-foreign-seat-research?lite=1"),
     ]);
     if (d?.success) setDash(d);
     if (m?.success && Array.isArray(m.data) && m.data.length) setMarginLatest(m.data[m.data.length - 1]);
     if (sr?.success && sr.data) setSeat(sr.data);
     if (pr?.success && pr.data) setPalm(pr.data);
+    if (syr?.success && syr.data) setSoy(syr.data);
     setRefreshedAt(new Date().toLocaleTimeString("zh-CN", { hour12: false }));
     setLoading(false);
   }, []);
@@ -205,8 +208,21 @@ export default function ReportsCenterPage() {
         sub: "棕榈油 01 / 05 / 09 合约 · 中粮作对照",
         updated: palm?.fetch_date ?? null,
       },
+      {
+        href: "/analysis/soybean-oil-foreign-seat",
+        icon: Building2,
+        accent: "#B45309",
+        tag: "席位研究 · 外资",
+        title: "豆油外资席位研究",
+        desc: "摩根大通、高盛（原乾坤期货）五年逐日持仓：同期相关强、未来 20 日无预测力，五分组、净空轨道偏离度检验、水位读数与五个水分。",
+        highlight: soy?.highlight
+          ? `摩根净空 ${soy.highlight.jpmNetShortWan} 万手 · 高盛 ${soy.highlight.gsNetShortWan} 万手 · 合计占前20空单 ${soy.highlight.combinedShareShortPct}%`
+          : null,
+        sub: "豆油 01 / 05 / 09 合约 · 中粮作对照",
+        updated: soy?.fetch_date ?? null,
+      },
     ];
-  }, [seat, palm]);
+  }, [seat, palm, soy]);
 
   const totalReports = priceReports.length + seatReports.length;
 

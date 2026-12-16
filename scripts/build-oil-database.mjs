@@ -28,6 +28,8 @@ const EXTRAS_FILE = path.join(DATA, "oil-extras.json");
 const EXTRAS = fs.existsSync(EXTRAS_FILE) ? JSON.parse(fs.readFileSync(EXTRAS_FILE, "utf-8")) : null;
 const PALM_SEAT_FILE = path.join(DATA, "palm-foreign-seat-research.json");
 const PALM_SEAT = fs.existsSync(PALM_SEAT_FILE) ? JSON.parse(fs.readFileSync(PALM_SEAT_FILE, "utf-8")) : null;
+const SOY_SEAT_FILE = path.join(DATA, "soybean-oil-foreign-seat-research.json");
+const SOY_SEAT = fs.existsSync(SOY_SEAT_FILE) ? JSON.parse(fs.readFileSync(SOY_SEAT_FILE, "utf-8")) : null;
 
 const num = (v) => (v == null || v === "" ? null : typeof v === "number" ? v : Number(v));
 const SQL = await initSqlJs();
@@ -55,7 +57,7 @@ function table(name, comment, cols, rows) {
 const meta = {
   database: "oil-research.sqlite",
   title: "油脂研究数据库",
-  description: "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，中粮期货席位与棕榈油外资席位（摩根大通 / 高盛）持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
+  description: "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，中粮期货席位与棕榈油 / 豆油外资席位（摩根大通 / 高盛）持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
   generated_at: new Date().toISOString(),
   sources: [
     { name: "豆油主力分析", file: "soybean-oil-y01.json", updated_at: SOY.updated_at, source: SOY.source },
@@ -64,6 +66,7 @@ const meta = {
     ...(SEAT ? [{ name: "中粮席位研究", file: "dce-seat-research.json", updated_at: SEAT.updated_at, source: SEAT.source }] : []),
     ...(EXTRAS ? [{ name: "油脂市场扩展数据", file: "oil-extras.json", updated_at: EXTRAS.updated_at, source: EXTRAS.note }] : []),
     ...(PALM_SEAT ? [{ name: "棕榈油外资席位研究", file: "palm-foreign-seat-research.json", updated_at: PALM_SEAT.updated_at, source: PALM_SEAT.source }] : []),
+    ...(SOY_SEAT ? [{ name: "豆油外资席位研究", file: "soybean-oil-foreign-seat-research.json", updated_at: SOY_SEAT.updated_at, source: SOY_SEAT.source }] : []),
   ],
   window_rule: SOY.window_rule,
   tables: [],
@@ -759,6 +762,294 @@ if (PALM_SEAT) {
   }
 
 }
+
+// ========== 19. 豆油外资席位研究（摩根大通 / 高盛） ==========
+if (SOY_SEAT) {
+  const H = SOY_SEAT.history;
+  const PS = SOY_SEAT;
+
+  table(
+    "soy_seat_daily",
+    "豆油外资席位逐日面板：主力价、摩根/高盛/中粮多空、净空（空−多）、空单占前20比重与20日净空变化",
+    [
+      ["trade_date", "TEXT"], ["main_contract", "TEXT"], ["price", "REAL"],
+      ["jpm_long", "REAL"], ["jpm_short", "REAL"], ["jpm_net_short", "REAL"], ["jpm_share_short_pct", "REAL"], ["jpm_d20", "REAL"],
+      ["gs_long", "REAL"], ["gs_short", "REAL"], ["gs_net_short", "REAL"], ["gs_share_short_pct", "REAL"], ["gs_d20", "REAL"],
+      ["cofco_long", "REAL"], ["cofco_short", "REAL"], ["cofco_net_short", "REAL"], ["cofco_share_short_pct", "REAL"],
+      ["price_ret1", "REAL"], ["price_p20", "REAL"], ["price_f20", "REAL"],
+    ],
+    H.dates.map((d, i) => ({
+      trade_date: d, main_contract: H.main[i], price: num(H.price[i]),
+      jpm_long: num(H.jpm.long[i]), jpm_short: num(H.jpm.short[i]), jpm_net_short: num(H.jpm.net[i]),
+      jpm_share_short_pct: num(H.jpm.shareS[i]), jpm_d20: num(H.jpm.d20[i]),
+      gs_long: num(H.gs.long[i]), gs_short: num(H.gs.short[i]), gs_net_short: num(H.gs.net[i]),
+      gs_share_short_pct: num(H.gs.shareS[i]), gs_d20: num(H.gs.d20[i]),
+      cofco_long: num(H.cofco.long[i]), cofco_short: num(H.cofco.short[i]), cofco_net_short: num(H.cofco.net[i]),
+      cofco_share_short_pct: num(H.cofco.shareS[i]),
+      price_ret1: num(H.ret1[i]), price_p20: num(H.p20[i]), price_f20: num(H.f20[i]),
+    }))
+  );
+
+  const corrRows = [];
+  for (const [k, c] of Object.entries(PS.correlations)) {
+    corrRows.push({
+      member: PS.members[k]?.name || k, level_price: num(c.levelPrice), level_p20: num(c.levelP20), level_f20: num(c.levelF20),
+      d1_ret1: num(c.d1Ret1), d5_p5: num(c.d5P5), d5_f5: num(c.d5F5), d20_p20: num(c.d20P20), d20_f20: num(c.d20F20),
+      n_d20_p20: c.n?.d20P20 ?? null, n_d20_f20: c.n?.d20F20 ?? null,
+    });
+  }
+  table(
+    "soy_seat_corr",
+    "豆油外资席位相关性汇总：净空水平/变化与价格（同期、过去、未来）的 Pearson 相关",
+    [
+      ["member", "TEXT"], ["level_price", "REAL"], ["level_p20", "REAL"], ["level_f20", "REAL"],
+      ["d1_ret1", "REAL"], ["d5_p5", "REAL"], ["d5_f5", "REAL"], ["d20_p20", "REAL"], ["d20_f20", "REAL"],
+      ["n_d20_p20", "INTEGER"], ["n_d20_f20", "INTEGER"],
+    ],
+    corrRows
+  );
+
+  // 补充口径：只看单边空单（不扣多单）的相关性对照
+  const shortCorrRows = [];
+  for (const [k, c] of Object.entries(PS.correlations)) {
+    if (!c.short) continue;
+    shortCorrRows.push({
+      member: PS.members[k]?.name || k,
+      level_p20: num(c.short.levelP20), level_f20: num(c.short.levelF20),
+      d5_p5: num(c.short.d5P5), d20_p20: num(c.short.d20P20), d20_f20: num(c.short.d20F20),
+      n_d5_p5: c.short.n?.d5P5 ?? null, n_d20_p20: c.short.n?.d20P20 ?? null,
+    });
+  }
+  table(
+    "soy_seat_short_corr",
+    "豆油外资席位补充口径：单边空单（剔除多单）水平/5日、20日变化与价格的 Pearson 相关",
+    [
+      ["member", "TEXT"], ["level_p20", "REAL"], ["level_f20", "REAL"], ["d5_p5", "REAL"],
+      ["d20_p20", "REAL"], ["d20_f20", "REAL"], ["n_d5_p5", "INTEGER"], ["n_d20_p20", "INTEGER"],
+    ],
+    shortCorrRows
+  );
+
+  const yearlyRows = [];
+  for (const y of PS.yearly) {
+    for (const k of ["jpm", "gs", "cofco"]) {
+      yearlyRows.push({
+        member: PS.members[k]?.name || k, year: Number(y.year),
+        corr_p20: num(y[k].p20), corr_f20: num(y[k].f20), n: y[k].n ?? null,
+      });
+    }
+  }
+  table(
+    "soy_seat_yearly",
+    "豆油外资席位分年度相关：20日净空变化 vs 同期/未来20日涨跌（2021 年仅 3 个有效交易日）",
+    [["member", "TEXT"], ["year", "INTEGER"], ["corr_p20", "REAL"], ["corr_f20", "REAL"], ["n", "INTEGER"]],
+    yearlyRows
+  );
+
+  const groupRows = [];
+  for (const [k, arr] of Object.entries(PS.groups)) {
+    for (const g of arr) {
+      groupRows.push({
+        member: PS.members[k]?.name || k, grp: g.label, grp_key: g.key, n: g.n,
+        past20_pct: num(g.past20), future20_pct: num(g.future20), win_rate: num(g.winRate), avg_d20_wan: num(g.avgD20Wan),
+      });
+    }
+  }
+  table(
+    "soy_seat_groups",
+    "豆油外资席位五分组：按20日净空变化五等分后的过去/未来20日平均涨跌与胜率",
+    [["member", "TEXT"], ["grp", "TEXT"], ["grp_key", "INTEGER"], ["n", "INTEGER"], ["past20_pct", "REAL"],
+     ["future20_pct", "REAL"], ["win_rate", "REAL"], ["avg_d20_wan", "REAL"]],
+    groupRows
+  );
+
+  const zoneRows = [];
+  for (const [k, z] of Object.entries(PS.levelZones)) {
+    for (const [zone, label] of [["high", "高水位(>=80%)"], ["low", "低水位(<30%)"], ["baseline", "全样本基线"]]) {
+      zoneRows.push({
+        member: PS.members[k]?.name || k, zone: label, days: z[zone].days,
+        avg_future20: num(z[zone].avgFuture20), win_rate: num(z[zone].winRate),
+      });
+    }
+  }
+  table(
+    "soy_seat_zones",
+    "豆油外资席位净空水位分档：250日分位≥80% / <30% / 全样本 之后未来20日平均涨跌与胜率",
+    [["member", "TEXT"], ["zone", "TEXT"], ["days", "INTEGER"], ["avg_future20", "REAL"], ["win_rate", "REAL"]],
+    zoneRows
+  );
+
+  const currentRows = Object.entries(PS.current.members).map(([k, m]) => ({
+    member: PS.members[k]?.name || k, trade_date: PS.current.date, long: m.long, short: m.short, net_short: m.netShort,
+    net_short_wan: num(m.netShortWan), lvl_pct_250: num(m.lvlPct), lvl_pct_full: num(m.lvlPctFull),
+    d1: m.d1, d5: m.d5, d20: m.d20, share_short_pct: num(m.shareShortPct), share_long_pct: num(m.shareLongPct),
+    peak_net_short: PS.summary.members[k]?.peakNetShort ?? null, peak_net_short_date: PS.summary.members[k]?.peakNetShortDate ?? null,
+    peak_short: PS.summary.members[k]?.peakShort ?? null, peak_short_date: PS.summary.members[k]?.peakShortDate ?? null,
+  }));
+  table(
+    "soy_seat_current",
+    "豆油外资席位最新读数：多空持仓、净空、水位分位、近1/5/20日变化、占前20空单比重与历史峰值",
+    [["member", "TEXT"], ["trade_date", "TEXT"], ["long", "REAL"], ["short", "REAL"], ["net_short", "REAL"],
+     ["net_short_wan", "REAL"], ["lvl_pct_250", "REAL"], ["lvl_pct_full", "REAL"], ["d1", "REAL"], ["d5", "REAL"],
+     ["d20", "REAL"], ["share_short_pct", "REAL"], ["share_long_pct", "REAL"], ["peak_net_short", "REAL"],
+     ["peak_net_short_date", "TEXT"], ["peak_short", "REAL"], ["peak_short_date", "TEXT"]],
+    currentRows
+  );
+
+  table(
+    "soy_seat_contracts",
+    "豆油外资席位最新交易日分合约明细：Y01/05/09 上摩根、高盛、中粮多空与前20合计、占前20空单比重",
+    [["contract", "TEXT"], ["trade_date", "TEXT"], ["jpm_long", "REAL"], ["jpm_short", "REAL"], ["gs_long", "REAL"],
+     ["gs_short", "REAL"], ["cofco_long", "REAL"], ["cofco_short", "REAL"], ["top20_long", "REAL"], ["top20_short", "REAL"],
+     ["jpm_share_short_pct", "REAL"], ["gs_share_short_pct", "REAL"]],
+    PS.latestContracts.map((c) => ({ ...c }))
+  );
+
+  const rollRows = [];
+  for (let i = 0; i < PS.rolling.dates.length; i++) {
+    const j = PS.rolling.jpm[i], g = PS.rolling.gs[i], cf = PS.rolling.cofco[i];
+    if (j == null && g == null && cf == null) continue;
+    rollRows.push({ trade_date: PS.rolling.dates[i], jpm_corr: num(j), gs_corr: num(g), cofco_corr: num(cf) });
+  }
+  table(
+    "soy_seat_rolling",
+    "豆油外资席位250日滚动相关：20日净空变化 vs 同期20日涨跌（含中粮对照）",
+    [["trade_date", "TEXT"], ["jpm_corr", "REAL"], ["gs_corr", "REAL"], ["cofco_corr", "REAL"]],
+    rollRows
+  );
+
+  const hl = PS.highlight;
+  table(
+    "soy_seat_summary",
+    "豆油外资席位研究关键读数：样本、最新净空与占比、同期/未来相关、水位分档",
+    [["metric", "TEXT"], ["value", "TEXT"], ["note", "TEXT"]],
+    [
+      { metric: "样本区间", value: `${PS.sample.start} — ${PS.sample.end}`, note: `${PS.sample.contracts} 个合约 / ${PS.sample.contractDays} 个合约-交易日 / ${PS.sample.tradingDays} 个有效交易日` },
+      { metric: "摩根最新净空", value: `${hl.jpmNetShortWan} 万手`, note: `${hl.date} · 250日水位 ${hl.jpmLvlPct}%` },
+      { metric: "高盛最新净空", value: `${hl.gsNetShortWan} 万手`, note: `${hl.date} · 250日水位 ${hl.gsLvlPct}%` },
+      { metric: "两家合计净空", value: `${hl.combinedNetShortWan} 万手`, note: `占前20空单 ${hl.combinedShareShortPct}%` },
+      { metric: "20日净空变化 × 同期20日（摩根）", value: String(PS.correlations.jpm.d20P20), note: "相关系数；负=涨时减空" },
+      { metric: "20日净空变化 × 未来20日（摩根）", value: String(PS.correlations.jpm.d20F20), note: "相关系数，接近 0" },
+      { metric: "20日净空变化 × 同期20日（高盛）", value: String(PS.correlations.gs.d20P20), note: "相关系数；负=涨时减空" },
+      { metric: "20日净空变化 × 未来20日（高盛）", value: String(PS.correlations.gs.d20F20), note: "相关系数，接近 0" },
+      { metric: "全样本未来20日平均（基线）", value: `${PS.levelZones.jpm.baseline.avgFuture20}%`, note: `胜率 ${PS.levelZones.jpm.baseline.winRate}% · ${PS.levelZones.jpm.baseline.days} 天` },
+      { metric: "01/05/09 持仓覆盖率", value: `${PS.sample.oiCoverageLatestPct}%`, note: `最新交易日；样本均值 ${PS.sample.oiCoverageAvgPct}%` },
+      ...(PS.deviation ? (() => {
+        const dv = PS.deviation;
+        const { jpm, gs, comb } = dv.members;
+        return [
+          { metric: "净空单偏离度 z（摩根 / 高盛 / 合计）", value: `${jpm.latest.z} / ${gs.latest.z} / ${comb.latest.z}`, note: `${dv.window}日均值±${dv.k}σ 轨道 · ${jpm.latest.date}；z≥+2 上轨外（净空拥挤）· z≤−2 下轨外（净空极低）` },
+          { metric: "轨道读数（摩根 净空 / 中轨 / 上轨 / 下轨，手）", value: `${jpm.latest.net} / ${jpm.latest.mid} / ${jpm.latest.upper} / ${jpm.latest.lower}`, note: `摩根大通；当前 zone=${jpm.latest.zone}` },
+          { metric: "轨道读数（高盛 净空 / 中轨 / 上轨 / 下轨，手）", value: `${gs.latest.net} / ${gs.latest.mid} / ${gs.latest.upper} / ${gs.latest.lower}`, note: `高盛；当前 zone=${gs.latest.zone}` },
+          { metric: "偏离度基线（全样本 / 未来20日）", value: `|f20| ${dv.baseline.absF20}% · ER ${dv.baseline.er20} · 胜率 ${dv.baseline.winRate}%`, note: `样本 ${dv.baseline.n} 天；ER = 未来20日趋势效率` },
+          { metric: "上轨外 z≥+2 之后（合计净空）", value: `|f20| ${comb.zones.above.absF20}% · ER ${comb.zones.above.er20} · 平均 ${comb.zones.above.avgF20}%`, note: `常态 |z|<0.5：|f20| ${comb.tiers[0].absF20}% · ER ${comb.tiers[0].er20}；Δ|f20| ${comb.bootstrap.above.abs.diff} CI [${comb.bootstrap.above.abs.ciLow}, ${comb.bootstrap.above.abs.ciHigh}] · ΔER ${comb.bootstrap.above.er.diff}` },
+          { metric: "下轨外 z≤−2 之后（合计净空）", value: `平均 ${comb.zones.below.avgF20}% · 胜率 ${comb.zones.below.winRate}% · |f20| ${comb.zones.below.absF20}% · ER ${comb.zones.below.er20}`, note: `n=${comb.zones.below.n}；净空极低后偏反弹修复，ER 不高于基线 ${dv.baseline.er20}` },
+          { metric: "极端偏离 |z|≥2 vs 常态 |z|<0.5（摩根）", value: `Δ|f20| ${jpm.bootstrap.ext.abs.diff}% · ΔER ${jpm.bootstrap.ext.er.diff}`, note: `Δ|f20| CI [${jpm.bootstrap.ext.abs.ciLow}, ${jpm.bootstrap.ext.abs.ciHigh}] · ΔER CI [${jpm.bootstrap.ext.er.ciLow}, ${jpm.bootstrap.ext.er.ciHigh}]` },
+        ];
+      })() : []),
+    ]
+  );
+
+  // ---- 净空单偏离度（均值 ± 2σ 轨道）与未来趋势 ----
+  if (PS.deviation) {
+    const dv = PS.deviation;
+    const bandTierRows = [];
+    const bandZoneRows = [];
+    const bandTestRows = [];
+    for (const m of Object.values(dv.members)) {
+      for (const t of m.tiers) {
+        bandTierRows.push({
+          member: m.key, member_name: m.name, tier: t.key, tier_label: t.label, n: t.n,
+          avg_f20_pct: num(t.avgF20), abs_f20_pct: num(t.absF20), med_abs_f20_pct: num(t.medAbsF20),
+          er20: num(t.er20), win_rate: num(t.winRate),
+        });
+      }
+      for (const z of Object.values(m.zones)) {
+        bandZoneRows.push({
+          member: m.key, member_name: m.name, zone: z.key, zone_label: z.label, n: z.n,
+          avg_f20_pct: num(z.avgF20), abs_f20_pct: num(z.absF20), med_abs_f20_pct: num(z.medAbsF20),
+          er20: num(z.er20), win_rate: num(z.winRate),
+        });
+      }
+      for (const [compare, label] of [["ext", "|z|≥2 vs |z|<0.5"], ["above", "z≥+2 上轨外 vs |z|<0.5"], ["below", "z≤−2 下轨外 vs |z|<0.5"]]) {
+        const bs = m.bootstrap[compare];
+        const off = m.offsets[compare];
+        const ep = compare === "ext" ? m.episodes.extreme2 : compare === "above" ? m.episodes.above2 : m.episodes.below2;
+        for (const [metricKey, metricLabel] of [["abs", "未来20日绝对涨跌 |f20|"], ["er", "未来20日趋势效率 ER"]]) {
+          bandTestRows.push({
+            member: m.key, member_name: m.name, compare, compare_label: label, metric: metricLabel,
+            diff: num(bs[metricKey].diff), ci_low: num(bs[metricKey].ciLow), ci_high: num(bs[metricKey].ciHigh),
+            n_extreme: bs[metricKey].nExtreme, n_calm: bs[metricKey].nCalm,
+            offsets_usable: off.usable, offsets_higher: metricKey === "abs" ? off.absHigher : off.erHigher,
+            episodes: ep.episodes, episode_days: ep.days,
+          });
+        }
+      }
+    }
+    table(
+      "soy_seat_short_band",
+      "豆油外资席位净空单（空单−多单）轨道偏离度分档（20日均值±2σ，|z|<0.5 / 0.5-1 / 1-1.5 / 1.5-2 / ≥2）之下未来20日平均/中位绝对涨跌、趋势效率ER与胜率",
+      [["member", "TEXT"], ["member_name", "TEXT"], ["tier", "TEXT"], ["tier_label", "TEXT"], ["n", "INTEGER"],
+       ["avg_f20_pct", "REAL"], ["abs_f20_pct", "REAL"], ["med_abs_f20_pct", "REAL"], ["er20", "REAL"], ["win_rate", "REAL"]],
+      bandTierRows
+    );
+    table(
+      "soy_seat_short_band_zones",
+      "豆油外资席位净空单（空单−多单）轨道分区：上轨外 z≥+2（净空拥挤）/ 轨内 −2<z<+2 / 下轨外 z≤−2（净空极低）之下未来20日平均涨跌、绝对涨跌、趋势效率ER与胜率",
+      [["member", "TEXT"], ["member_name", "TEXT"], ["zone", "TEXT"], ["zone_label", "TEXT"], ["n", "INTEGER"],
+       ["avg_f20_pct", "REAL"], ["abs_f20_pct", "REAL"], ["med_abs_f20_pct", "REAL"], ["er20", "REAL"], ["win_rate", "REAL"]],
+      bandZoneRows
+    );
+    table(
+      "soy_seat_short_band_tests",
+      "豆油外资席位净空单（空单−多单）轨道偏离度稳健性：极端/上轨外/下轨外 vs 常态|z|<0.5 的未来20日绝对涨跌/趋势效率差，20日块自助法（2000次）95%置信区间与20个步长子样本胜出数",
+      [["member", "TEXT"], ["member_name", "TEXT"], ["compare", "TEXT"], ["compare_label", "TEXT"], ["metric", "TEXT"],
+       ["diff", "REAL"], ["ci_low", "REAL"], ["ci_high", "REAL"], ["n_extreme", "INTEGER"], ["n_calm", "INTEGER"],
+       ["offsets_usable", "INTEGER"], ["offsets_higher", "INTEGER"], ["episodes", "INTEGER"], ["episode_days", "INTEGER"]],
+      bandTestRows
+    );
+    const bandDailyRows = dv.series.dates.map((d, i) => ({
+      trade_date: d,
+      jpm_net: num(dv.series.jpm_net[i]), jpm_mid: num(dv.series.jpm_mid[i]), jpm_upper: num(dv.series.jpm_upper[i]), jpm_lower: num(dv.series.jpm_lower[i]), jpm_z: num(dv.series.jpm_z[i]),
+      gs_net: num(dv.series.gs_net[i]), gs_mid: num(dv.series.gs_mid[i]), gs_upper: num(dv.series.gs_upper[i]), gs_lower: num(dv.series.gs_lower[i]), gs_z: num(dv.series.gs_z[i]),
+      comb_net: num(dv.series.comb_net[i]), comb_mid: num(dv.series.comb_mid[i]), comb_upper: num(dv.series.comb_upper[i]), comb_lower: num(dv.series.comb_lower[i]), comb_z: num(dv.series.comb_z[i]),
+      fwd_abs20_pct: num(dv.series.fwdAbs20[i]), fwd_er20: num(dv.series.er20[i]),
+    }));
+    table(
+      "soy_seat_short_band_daily",
+      "豆油外资席位逐日净空单（空单−多单）、20日均值中轨、±2σ上下轨、偏离度z 与未来20日绝对涨跌、趋势效率ER",
+      [["trade_date", "TEXT"],
+       ["jpm_net", "REAL"], ["jpm_mid", "REAL"], ["jpm_upper", "REAL"], ["jpm_lower", "REAL"], ["jpm_z", "REAL"],
+       ["gs_net", "REAL"], ["gs_mid", "REAL"], ["gs_upper", "REAL"], ["gs_lower", "REAL"], ["gs_z", "REAL"],
+       ["comb_net", "REAL"], ["comb_mid", "REAL"], ["comb_upper", "REAL"], ["comb_lower", "REAL"], ["comb_z", "REAL"],
+       ["fwd_abs20_pct", "REAL"], ["fwd_er20", "REAL"]],
+      bandDailyRows
+    );
+    const bandWindowRows = [];
+    for (const r of dv.robustness) {
+      for (const k of ["jpm", "gs", "comb"]) {
+        const x = r[k];
+        bandWindowRows.push({
+          window: r.window, member: k, member_name: dv.members[k].name,
+          above_n: x.above.n, above_abs_f20_pct: num(x.above.absF20), above_er20: num(x.above.er20), above_avg_f20_pct: num(x.above.avgF20), above_win_rate: num(x.above.winRate),
+          below_n: x.below.n, below_abs_f20_pct: num(x.below.absF20), below_er20: num(x.below.er20), below_avg_f20_pct: num(x.below.avgF20), below_win_rate: num(x.below.winRate),
+          calm_n: x.calm.n, calm_abs_f20_pct: num(x.calm.absF20), calm_er20: num(x.calm.er20), calm_avg_f20_pct: num(x.calm.avgF20), calm_win_rate: num(x.calm.winRate),
+        });
+      }
+    }
+    table(
+      "soy_seat_short_band_windows",
+      "豆油外资席位净空单（空单−多单）轨道偏离度多窗口稳健性（20/60/120/250日均值±2σ）：上轨外、下轨外、常态|z|<0.5 之下未来20日绝对涨跌、平均涨跌、趋势效率ER与胜率",
+      [["window", "INTEGER"], ["member", "TEXT"], ["member_name", "TEXT"],
+       ["above_n", "INTEGER"], ["above_abs_f20_pct", "REAL"], ["above_er20", "REAL"], ["above_avg_f20_pct", "REAL"], ["above_win_rate", "REAL"],
+       ["below_n", "INTEGER"], ["below_abs_f20_pct", "REAL"], ["below_er20", "REAL"], ["below_avg_f20_pct", "REAL"], ["below_win_rate", "REAL"],
+       ["calm_n", "INTEGER"], ["calm_abs_f20_pct", "REAL"], ["calm_er20", "REAL"], ["calm_avg_f20_pct", "REAL"], ["calm_win_rate", "REAL"]],
+      bandWindowRows
+    );
+  }
+
+}
+
 
 // ========== 导出 ==========
 fs.mkdirSync(OUT_DIR, { recursive: true });
