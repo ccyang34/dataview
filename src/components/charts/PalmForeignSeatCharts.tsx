@@ -549,21 +549,25 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
       const mid = S[`${m.key}_mid`].map(w);
       const upper = S[`${m.key}_upper`].map(w);
       const lower = S[`${m.key}_lower`].map(w);
-      const height = lower.map((lo, i) =>
-        lo == null || upper[i] == null ? null : Math.round((upper[i]! - lo) * 100) / 100
-      );
-      // 轨道区域着色：ECharts 堆叠遇到负值会把正负分开堆导致面积错位，
-      // 先把下轨整体平移到 0 以上（base 取坐标轴下沿），再用 [下轨−base, 上轨−下轨] 两级堆叠，
-      // 面积即严格落在下轨与上轨之间；坐标轴用显式 min/max 锁定回真实数值范围。
+      // 轨道阴影：净空有正有负，ECharts 堆叠面积会把正负分开堆导致错位；
+      // 改用 custom series 直接按 (i, lower) / (i, upper) 的真实坐标画多边形，和上下轨线严格重合；
+      // 数据缺口处分段，不跨缺口连线。坐标轴用显式 min/max 避免 0 把负值区间压扁。
       const validVals = [...net, ...mid, ...upper, ...lower].filter((v): v is number => v != null);
       const lo0 = validVals.length ? Math.min(...validVals) : 0;
       const hi0 = validVals.length ? Math.max(...validVals) : 1;
       const span = hi0 - lo0 || 1;
       const yMin = Math.round((lo0 - span * 0.08) * 100) / 100;
       const yMax = Math.round((hi0 + span * 0.14) * 100) / 100;
-      const base = yMin;
-      const bandLo = lower.map((v) => (v == null ? null : Math.round((v - base) * 100) / 100));
-      const bandHi = height;
+      const nPts = S.dates.length;
+      const bandRuns: number[][] = [];
+      {
+        let run: number[] = [];
+        for (let i = 0; i < nPts; i++) {
+          if (lower[i] != null && upper[i] != null) run.push(i);
+          else if (run.length) { if (run.length >= 2) bandRuns.push(run); run = []; }
+        }
+        if (run.length >= 2) bandRuns.push(run);
+      }
       const zs = S[`${m.key}_z`];
       const price = history.price;
       return {
@@ -631,30 +635,33 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
         ],
         series: [
           {
-            name: "__band_lo",
-            type: "line",
-            data: bandLo,
-            stack: "band",
-            symbol: "none",
-            lineStyle: { opacity: 0 },
-            areaStyle: { opacity: 0 },
+            name: "__band",
+            type: "custom",
+            yAxisIndex: 0,
+            data: [[0]],
             silent: true,
             legendHoverLink: false,
-            connectNulls: false,
             z: 1,
-          },
-          {
-            name: "__band_h",
-            type: "line",
-            data: bandHi,
-            stack: "band",
-            symbol: "none",
-            lineStyle: { opacity: 0 },
-            areaStyle: { color: hexA(color, 0.2) },
-            silent: true,
-            legendHoverLink: false,
-            connectNulls: false,
-            z: 1,
+            renderItem: (_params: unknown, api: { coord: (v: [number, number]) => number[] }) => {
+              const children: {
+                type: "polygon";
+                shape: { points: number[][] };
+                style: { fill: string };
+              }[] = [];
+              for (const run of bandRuns) {
+                const points: number[][] = [];
+                for (const i of run) points.push(api.coord([i, lower[i] as number]));
+                for (let k = run.length - 1; k >= 0; k--) {
+                  points.push(api.coord([run[k], upper[run[k]] as number]));
+                }
+                children.push({
+                  type: "polygon",
+                  shape: { points },
+                  style: { fill: hexA(color, 0.18) },
+                });
+              }
+              return { type: "group", children };
+            },
           },
           {
             name: "净空",
