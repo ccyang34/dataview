@@ -141,6 +141,9 @@ function buildDataZoom(t: ThemeColors, xAxisIndex: number | number[], start: num
       xAxisIndex,
       start,
       end,
+      // 不裁剪数据：仅由坐标系裁剪绘制区域。否则自定义系列（如轨道阴影多边形）的单个数据点
+      // 在缩放窗口不包含 0 时会被过滤掉，面积直接消失。
+      filterMode: "none",
       zoomOnMouseWheel: true,
       moveOnMouseWheel: false,
       moveOnMouseMove: true,
@@ -152,6 +155,7 @@ function buildDataZoom(t: ThemeColors, xAxisIndex: number | number[], start: num
       xAxisIndex,
       start,
       end,
+      filterMode: "none",
       bottom: 2,
       height: 16,
       borderColor: "transparent",

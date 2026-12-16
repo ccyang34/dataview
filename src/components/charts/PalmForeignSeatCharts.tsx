@@ -639,6 +639,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             type: "custom",
             yAxisIndex: 0,
             data: [[0]],
+            clip: true,
             silent: true,
             legendHoverLink: false,
             z: 1,
