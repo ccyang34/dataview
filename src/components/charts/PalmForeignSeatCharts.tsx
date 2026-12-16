@@ -552,6 +552,18 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
       const height = lower.map((lo, i) =>
         lo == null || upper[i] == null ? null : Math.round((upper[i]! - lo) * 100) / 100
       );
+      // 轨道区域着色：ECharts 堆叠遇到负值会把正负分开堆导致面积错位，
+      // 先把下轨整体平移到 0 以上（base 取坐标轴下沿），再用 [下轨−base, 上轨−下轨] 两级堆叠，
+      // 面积即严格落在下轨与上轨之间；坐标轴用显式 min/max 锁定回真实数值范围。
+      const validVals = [...net, ...mid, ...upper, ...lower].filter((v): v is number => v != null);
+      const lo0 = validVals.length ? Math.min(...validVals) : 0;
+      const hi0 = validVals.length ? Math.max(...validVals) : 1;
+      const span = hi0 - lo0 || 1;
+      const yMin = Math.round((lo0 - span * 0.08) * 100) / 100;
+      const yMax = Math.round((hi0 + span * 0.14) * 100) / 100;
+      const base = yMin;
+      const bandLo = lower.map((v) => (v == null ? null : Math.round((v - base) * 100) / 100));
+      const bandHi = height;
       const zs = S[`${m.key}_z`];
       const price = history.price;
       return {
@@ -603,7 +615,8 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             type: "value",
             name: "净空（万手）",
             nameTextStyle: { color: t.muted, fontSize: 10 },
-            scale: true,
+            min: yMin,
+            max: yMax,
             axisLabel: { color: t.muted, fontSize: 10 },
             splitLine: { lineStyle: { color: t.split } },
           },
@@ -620,7 +633,7 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           {
             name: "__band_lo",
             type: "line",
-            data: lower,
+            data: bandLo,
             stack: "band",
             symbol: "none",
             lineStyle: { opacity: 0 },
@@ -633,11 +646,11 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
           {
             name: "__band_h",
             type: "line",
-            data: height,
+            data: bandHi,
             stack: "band",
             symbol: "none",
             lineStyle: { opacity: 0 },
-            areaStyle: { color: hexA(color, 0.18) },
+            areaStyle: { color: hexA(color, 0.2) },
             silent: true,
             legendHoverLink: false,
             connectNulls: false,
@@ -1321,12 +1334,22 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
 
           <div className="mt-4">
             <div className="text-xs font-semibold mb-1">净空单（空单 − 多单）与 {deviation.window} 日均值 ± {deviation.k}σ 轨道（左轴净空 万手；右轴主力收盘价 元/吨；阴影 = 轨内常态区；红色点线 = 上轨 +2σ，绿色点线 = 下轨 −2σ）</div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="h-[310px]">
-                <EChart option={devBandOption.jpm} height={"100%"} />
+            <div className="space-y-4">
+              <div>
+                <div className="text-[11px] font-medium mb-1">
+                  <span style={{ color: PALM_JPM }}>摩根大通</span> · 净空单与 20 日轨道
+                </div>
+                <div className="h-[340px]">
+                  <EChart option={devBandOption.jpm} height={"100%"} />
+                </div>
               </div>
-              <div className="h-[310px]">
-                <EChart option={devBandOption.gs} height={"100%"} />
+              <div>
+                <div className="text-[11px] font-medium mb-1">
+                  <span style={{ color: PALM_GS }}>高盛（原乾坤期货）</span> · 净空单与 20 日轨道
+                </div>
+                <div className="h-[340px]">
+                  <EChart option={devBandOption.gs} height={"100%"} />
+                </div>
               </div>
             </div>
             <div className="text-[10px] text-[var(--muted)] mt-1">
@@ -1334,16 +1357,16 @@ export function PalmForeignSeatCharts({ data }: { data: PalmForeignSeatData }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+          <div className="mt-4 space-y-4">
             <div>
               <div className="text-xs font-semibold mb-1">按 |z| 分档：未来 20 日平均绝对涨跌 |f20|</div>
-              <div className="h-[290px]">
+              <div className="h-[300px]">
                 <EChart option={devTierOption.abs} height={"100%"} />
               </div>
             </div>
             <div>
               <div className="text-xs font-semibold mb-1">按 |z| 分档：未来 20 日趋势效率 ER（越高越单边）</div>
-              <div className="h-[290px]">
+              <div className="h-[300px]">
                 <EChart option={devTierOption.er} height={"100%"} />
               </div>
             </div>
