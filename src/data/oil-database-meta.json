@@ -2,48 +2,48 @@
   "database": "oil-research.sqlite",
   "title": "油脂研究数据库",
   "description": "豆油(Y)、棕榈油(P) 主力 01/05/09 合约历史行情、持仓与形态研究复算结果，中粮期货席位与棕榈油 / 豆油外资席位（摩根大通 / 高盛）持仓研究的单一 SQLite 数据库。与网页报告同源，由脚本生成。",
-  "generated_at": "2026-12-24T17:37:23.773Z",
+  "generated_at": "2026-12-25T17:33:49.334Z",
   "sources": [
     {
       "name": "豆油主力分析",
       "file": "soybean-oil-y01.json",
-      "updated_at": "2026-12-24T15:48:38.321Z",
+      "updated_at": "2026-12-25T15:53:20.723Z",
       "source": "新浪财经期货日线 JSONP (InnerFuturesNewService.getDailyKLine) · 大连商品交易所内盘豆油(Y)"
     },
     {
       "name": "棕榈油主力分析",
       "file": "palm-oil-p01.json",
-      "updated_at": "2026-12-24T15:47:35.550Z",
+      "updated_at": "2026-12-25T15:52:52.784Z",
       "source": "新浪财经期货日线 JSONP (InnerFuturesNewService.getDailyKLine) · 大连商品交易所内盘棕榈油(P)"
     },
     {
       "name": "油脂形态研究",
       "file": "oil-shape-research.json",
-      "updated_at": "2026-12-24T15:55:31.267Z",
+      "updated_at": "2026-12-25T15:58:27.117Z",
       "source": "形态规律由豆油/棕榈油主力分析数据复算；2705 实时价来自新浪财经期货日线 JSONP"
     },
     {
       "name": "中粮席位研究",
       "file": "dce-seat-research.json",
-      "updated_at": "2026-12-24T15:57:47.935Z",
+      "updated_at": "2026-12-25T16:00:41.152Z",
       "source": "大商所前20名会员持仓（新浪财经同步）+ 新浪期货日线"
     },
     {
       "name": "油脂市场扩展数据",
       "file": "oil-extras.json",
-      "updated_at": "2026-12-24T17:25:14.161Z",
+      "updated_at": "2026-12-25T17:19:48.958Z",
       "source": "仓单/期限结构/价差/前20净持仓均来自公开免费源（新浪期货、新浪会员持仓页、东方财富仓单）"
     },
     {
       "name": "棕榈油外资席位研究",
       "file": "palm-foreign-seat-research.json",
-      "updated_at": "2026-12-24T15:58:20.266Z",
+      "updated_at": "2026-12-25T16:01:56.684Z",
       "source": "大商所前20名会员持仓（新浪财经同步）+ 新浪期货日线"
     },
     {
       "name": "豆油外资席位研究",
       "file": "soybean-oil-foreign-seat-research.json",
-      "updated_at": "2026-12-24T16:02:20.381Z",
+      "updated_at": "2026-12-25T16:10:57.300Z",
       "source": "大商所前20名会员持仓（新浪财经同步）+ 新浪期货日线"
     }
   ],
@@ -113,7 +113,7 @@
         "norm:REAL",
         "oi:REAL"
       ],
-      "rows": 4844
+      "rows": 4847
     },
     {
       "name": "monthly_nodes",
@@ -486,7 +486,7 @@
         "future20:REAL",
         "state:TEXT"
       ],
-      "rows": 1229
+      "rows": 1230
     },
     {
       "name": "seat_monthly",
@@ -566,7 +566,7 @@
         "contract:TEXT",
         "share_pct:REAL"
       ],
-      "rows": 339
+      "rows": 0
     },
     {
       "name": "seat_summary",
@@ -587,7 +587,7 @@
         "p_lots:REAL",
         "m_lots:REAL"
       ],
-      "rows": 68
+      "rows": 67
     },
     {
       "name": "spreads_daily",
@@ -626,7 +626,7 @@
         "short_total:REAL",
         "net_position:REAL"
       ],
-      "rows": 250
+      "rows": 247
     },
     {
       "name": "palm_seat_daily",
